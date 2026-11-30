@@ -68,8 +68,9 @@ GLOSSARY = [
     ("/gsd-verify-work\n人が確認する", "gsd-debugger",
      "人が報告した不具合の原因を調べる。人が「不具合がある」と答えた時だけ起動される。", ".planning/debug/ の調査の記録"),
     ("（自作）", "own-○○",
-     "自作サブエージェントの例。名前の後ろは、起動されるコマンドを表す（own-execute は、作るコマンドの中で起動される物）。\n"
-     "何をするかは、自分たちの方法論で決める。", "自分たちで決める"),
+     "自作サブエージェントの例。図の役割は、Figma のモックから React の画面を作る場合を、単純にして書いた物（実際の構成とは違う）。\n"
+     "名前の後ろは、起動されるコマンドを表す（own-execute は、作るコマンドの中で起動される物）。何をするかは、方法論で決める。",
+     "自分たちで決める"),
 ]
 GLOSSARY_NOTES = [
     "メインエージェント: 人がコマンドを入力する会話の Claude。サブエージェントを起動して作業を任せ、結果を受け取る。",
@@ -83,9 +84,19 @@ def SK(name, sub):
     return dict(kind="skill", name=name, sub=sub)
 
 
-def MS(name, sub):
+def MS(name, sub, role=None):
     """メインエージェントが step で呼んで、自分で実行する独自の skill。"""
-    return dict(kind="mskill", name=name, sub=sub)
+    return dict(kind="mskill", name=name, sub=sub, role=role)
+
+
+# 自作サブエージェントと独自の skill の役割の例。Figma のモックから React の画面を作る場合を、単純にして書く（人の指示）。
+# 実際のキットの構成とは違う。GSD に詳しくない人が、動きを思い浮かべられる事を優先する
+LIST_SCREENS = "モックの画面を一覧にする"
+READ_MOCK = "モックを読み取る"
+EXPORT = "モックの画像を書き出す"
+BUILD = "React の画面を実装する"
+COMPARE = "モックと見比べる"
+FIND_GAP = "ずれの原因を調べる"
 
 
 def DOC(*lines):
@@ -118,69 +129,69 @@ NOTE_DISCUSS = bo.DISCUSS_TXT["name"]
 
 
 def step_slots(fork):
-    def slot(tag, name, sub, *more):
+    def slot(tag, name, role, sub, *more):
         if not fork:
-            return S(tag, O(name, sub), *more)
+            return S(tag, O(name, sub, role=role), *more)
         # fork skill が起動するように描かない（人の指摘）。メインが skill を呼ぶと、Claude Code が自作を起動する
-        return S(tag, O(name, BY_FORK), SK("gsd-" + name + "/\nSKILL.md", "step が呼ぶ fork skill"), *more,
+        return S(tag, O(name, BY_FORK, role=role), SK("gsd-" + name + "/\nSKILL.md", "step が呼ぶ fork skill"), *more,
                  call="fork skill を呼ぶ", links={0: PROMPT})
 
     return {
         "np": [S(BODY, G(bo.NP_GSD, "置き換えも追加もできない"))],
-        "discuss": [slot(pre("discuss"), "own-discuss", "追加で起動される")],
-        "plan": [slot(pre("plan"), "own-researcher", "gsd-phase-researcher の代わり",
+        "discuss": [slot(pre("discuss"), "own-discuss", LIST_SCREENS, "追加で起動される")],
+        "plan": [slot(pre("plan"), "own-researcher", READ_MOCK, "置き換えで起動される",
                       OFF("gsd-phase-researcher", "config.json でオフ")),
                  S(BODY, G("gsd-planner", "オフにできない"))],
-        "execute": [slot(pre("execute"), "own-execute", "追加で起動される"),
+        "execute": [slot(pre("execute"), "own-execute", EXPORT, "追加で起動される"),
                     S(BODY, G("gsd-executor", "オフにできない"))],
-        "verify": [slot(pre("verify"), "own-verify", "追加で起動される"),
+        "verify": [slot(pre("verify"), "own-verify", COMPARE, "追加で起動される"),
                    S(BODY, G("gsd-debugger", "不具合の報告で起動"))],
     }
 
 
-def child(parent, name, tag=BODY, sub="指示に従い、fork skill を呼ぶ"):
-    return [S(tag, G(parent, sub), O(name, "Claude Code が、親の子として起動"),
+def child(parent, name, role, tag=BODY, sub="指示に従い、fork skill を呼ぶ"):
+    return [S(tag, G(parent, sub), O(name, "Claude Code が、親の子として起動", role=role),
               SK(name + "/SKILL.md", "context: fork・agent: " + name),
               links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})]
 
 
-BY_TEXT = "文に従い、メインが起動"
+BY_TEXT = "文でメインが起動"
 SLOTS = {
     "A": step_slots(False),
     "B": step_slots(True),
     "C": {
         "np": [S(BODY, G(bo.NP_GSD, "置き換えも追加もできない"))],
-        "discuss": [S(pre("discuss"), O("own-discuss", BY_TEXT))],
+        "discuss": [S(pre("discuss"), O("own-discuss", BY_TEXT, role=LIST_SCREENS))],
         "plan": [S(BODY, G("gsd-planner", "前後に文を入れられない"))],
         "execute": [S(BODY, G("gsd-executor", "前後に文を入れられない")),
-                    S(("verify:post", "本体の最後"), O("own-verify", BY_TEXT))],
-        "verify": [S(("本体", "verify:pre の文で指示"), O("own-debugger", "gsd-debugger の代わり"),
+                    S(("verify:post", "本体の最後"), O("own-verify", BY_TEXT, role=COMPARE))],
+        "verify": [S(("本体", "verify:pre の文で指示"), O("own-debugger", "gsd-debugger の代わり", role=FIND_GAP),
                      OFF("gsd-debugger", "文で置き換え")),
-                   S(("verify:post", "不具合 0 件の時"), O("own-verify", BY_TEXT))],
+                   S(("verify:post", "不具合 0 件の時"), O("own-verify", BY_TEXT, role=COMPARE))],
     },
     "D": {
         "np": [S(BODY, G(bo.NP_GSD, "置き換わらない"))],
         "discuss": [],
         "plan": [S(BODY, G("gsd-planner", "計画書に agent_hint を書く"), DOC("計画書 PLAN.md", "agent_hint: own-executor"))],
-        "execute": [S(BODY, O("own-executor", "gsd-executor の代わり"), OFF("gsd-executor", "agent_hint で振り分け")),
+        "execute": [S(BODY, O("own-executor", "gsd-executor の代わり", role=BUILD), OFF("gsd-executor", "agent_hint で振り分け")),
                     S(("本体", "実装の後"), G("gsd-verifier", "置き換わらない"))],
         "verify": [S(BODY, G("gsd-debugger など", "置き換わらない"))],
     },
     "E": {
-        "np": child("gsd-roadmapper", "own-roadmap"),
-        "discuss": child("gsd-advisor-researcher", "own-discuss", ("本体", "advisor モードの時")),
-        "plan": child("gsd-planner", "own-plan"),
-        "execute": child("gsd-executor", "own-execute"),
-        "verify": child("gsd-debugger", "own-verify", ("本体", "不具合の報告の時")),
+        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS),
+        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", ("本体", "advisor モードの時")),
+        "plan": child("gsd-planner", "own-plan", READ_MOCK),
+        "execute": child("gsd-executor", "own-execute", BUILD),
+        "verify": child("gsd-debugger", "own-verify", COMPARE, ("本体", "不具合の報告の時")),
     },
     "3": {
         "np": [S(BODY, G(bo.NP_GSD, "step を入れられない"))],
         "discuss": [],
         "plan": [S(BODY, G("gsd-planner", "そのまま動く")),
-                 S(post("plan"), MS("○○/SKILL.md", "メインが自分で実行"), by="read", call=CALL)],
+                 S(post("plan"), MS("○○/SKILL.md", "メインが自分で実行", "計画書に全画面があるか確認"), by="read", call=CALL)],
         "execute": [S(BODY, G("gsd-executor", "そのまま動く")),
-                    S(post("execute"), MS("△△/SKILL.md", "メインが自分で実行"), by="read", call=CALL)],
-        "verify": [S(pre("verify"), MS("□□/SKILL.md", "メインが自分で実行"), by="read", call=CALL),
+                    S(post("execute"), MS("△△/SKILL.md", "メインが自分で実行", COMPARE), by="read", call=CALL)],
+        "verify": [S(pre("verify"), MS("□□/SKILL.md", "メインが自分で実行", "確認する画面を一覧にする"), by="read", call=CALL),
                    S(BODY, G("gsd-debugger", "不具合の報告で起動"))],
     },
 }
@@ -261,8 +272,9 @@ def item(d, it, x, y, w, box_h=BOX_H):
     file = kind in ("skill", "mskill")
     lines = [[(head, {"size": head_size(w), "color": bo.SUB})]]
     lines += [[(t, {"bold": True, "size": 8.5 if file else 10})] for t in name.split("\n")]
-    if kind == "gsd" and role_of(name):
-        lines.append([(role_of(name), {"size": 8, "color": bo.INK})])
+    role = role_of(name) if kind == "gsd" else it.get("role")
+    if role:
+        lines.append([(role, {"size": 8, "color": bo.INK})])
     if sub:
         lines.append([(sub, {"size": 8, "color": bo.SUB})])
     plain = name.replace("\n", "")
