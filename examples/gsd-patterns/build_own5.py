@@ -51,7 +51,7 @@ SHEETS = ("1.自作サブエージェントを起動する方法", "2.パター�
 LAST_COL = 61                    # 帯を塗る右端の列（図の枠の右端）
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
-FX, FW, FH = 45, 1516, 798
+FX, FW, FH = 45, 1516, 814
 BAR_X, BAR_W = 401, 1148
 CMDS = [("np", 401, 130, "/gsd-new-project", "案件を始める"), ("discuss", 543, 190, "/gsd-discuss-phase", "決め事を相談"),
         ("plan", 745, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 1007, 300, "/gsd-execute-phase", "作る"),
@@ -74,7 +74,7 @@ def SK(name, sub=None, **kw):
 
 
 def OFF(name, why):
-    """起動されない既定のサブエージェント。why は起動されない理由（自作を置くだけでは止まらない）。"""
+    """起動されないGSD 標準のサブエージェント。why は起動されない理由（自作を置くだけでは止まらない）。"""
     return dict(kind="off", name=name, sub=why)
 
 
@@ -94,7 +94,7 @@ def OF(path, *lines):
 
 CAP_JSON = ".gsd/capabilities/<名前>/capability.json"
 CONF_JSON = ".planning/config.json"
-CONF_OFF = GF(CONF_JSON, "置き換える所だけ、既定のサブエージェントをオフ:", '"research": false（plan:pre の gsd-phase-researcher）',
+CONF_OFF = GF(CONF_JSON, "置き換える所だけ、GSD 標準のサブエージェントをオフ:", '"research": false（plan:pre の gsd-phase-researcher）',
               "追加の所（discuss・execute・verify）は、設定が要らない")
 
 
@@ -121,7 +121,7 @@ def step_cols(fork):
         "execute": own_item("own-execute", "追加: execute:pre の step", fork) + [
             G("gsd-executor", "オフにできない（必ず動く）")],
         "verify": own_item("own-verify", "追加: verify:pre の step", fork) + [
-            G("gsd-debugger など", "不具合があると起動（オフにできない）")],
+            G("gsd-debugger", "人の確認で不具合が出た時だけ起動される（止める設定は無い）")],
     }
 
 
@@ -142,30 +142,31 @@ NOTE_C = "追加の定義は GSD の設定に書けるが、実体の agents の
 NOTE_D = "この形は GSD の設定を使わない。自作の定義・fork skill・指示は、すべてユーザーが自分で Claude Code の側に置く必要がある。"
 
 # コマンドごとに、この方法で自作のサブエージェントを起動できるか（図の各列の下の札。実機の結果）
-ONLY_EXEC = ("✕", "agent_hint が効くのは gsd-executor だけ")
-STEP_CAN = {"np": ("✕", "ループポイントが無い"),
-            "discuss": ("○", "discuss:pre・post（追加。既定が無いので、オフの設定は不要）"),
-            "plan": ("○", "plan:pre・post（gsd-planner は置き換えられない）"),
-            "execute": ("○", "execute:pre・post、wave:pre・post、verify:post（gsd-executor は置き換えられない）"),
-            "verify": ("○", "verify:pre・post（追加。既定をオフにする設定は無い）")}
+ONLY_EXEC = ("✕", "agent_hint が効くのは、/gsd-execute-phase の gsd-executor だけ。")
+STEP_CAN = {
+    "np": ("✕", "ループポイントが無いので、step を入れられない。"),
+    "discuss": ("○", "discuss:pre・post で起動できる。このコマンドでは、もともと GSD のサブエージェントが起動されないので、オフにする設定は要らない。"),
+    "plan": ("○", "plan:pre・post で起動できる。gsd-planner は止められないので、置き換えられない。"),
+    "execute": ("○", "execute:pre・post、wave:pre・post、verify:post で起動できる。gsd-executor は止められないので、置き換えられない。"),
+    "verify": ("○", "verify:pre・post で起動できる。gsd-debugger などを止める設定は無いので、自作は追加で起動される。")}
 CAN = {
     "A": {"np": ONLY_EXEC, "discuss": ONLY_EXEC, "plan": ONLY_EXEC,
-          "execute": ("○", "gsd-executor の代わりの 1 体だけ"), "verify": ONLY_EXEC},
+          "execute": ("○", "gsd-executor の代わりに、自作が 1 体起動される。"), "verify": ONLY_EXEC},
     "B": STEP_CAN,
     "C": STEP_CAN,
-    "D": {"np": ("○", "gsd-roadmapper などの子として"),
-          "discuss": ("✕", "既定のサブエージェントが起動されないので、子も起動されない"),
-          "plan": ("○", "gsd-planner などの子として"),
-          "execute": ("○", "gsd-executor などの子として"),
-          "verify": ("○", "gsd-debugger などの子として")},
-    "E": {"np": ("✕", "文を入れられる場所が無い"),
-          "discuss": ("○", "discuss:pre・post（追加の形）"),
-          "plan": ("✕", "文を入れられない（インストールで止まる）"),
-          "execute": ("△", "最後の verify:post だけ（追加の形）"),
-          "verify": ("○", "verify:pre・post")},
+    "D": {"np": ("○", "gsd-roadmapper などが、自作を子として起動する。"),
+          "discuss": ("✕", "このコマンドでは、もともと GSD のサブエージェントが起動されないので、子を起動する親がいない。"),
+          "plan": ("○", "gsd-planner などが、自作を子として起動する。"),
+          "execute": ("○", "gsd-executor などが、自作を子として起動する。"),
+          "verify": ("○", "gsd-debugger などが、自作を子として起動する。")},
+    "E": {"np": ("✕", "メインエージェント宛ての文を入れられる場所が無い。"),
+          "discuss": ("○", "discuss:pre・post の文で起動できる。もともと GSD のサブエージェントが起動されないコマンドなので、追加になる。"),
+          "plan": ("✕", "メインエージェント宛ての文を入れると、インストールで止まる。"),
+          "execute": ("△", "起動できるのは、最後の verify:post の文だけ。"),
+          "verify": ("○", "verify:pre・post の文で起動できる。")},
 }
 CAN_HEAD = {"○": "○ 自作を起動できる", "△": "△ 一部だけ起動できる", "✕": "✕ 自作を起動できない"}
-CAN_H = 56
+CAN_H = 72
 
 PATTERNS = [
     dict(key="A", auto_fig=("○ 使える", "中で /gsd-execute-phase を呼ぶので、人がコマンドを入力した時と同じに own-executor が起動される。"),
@@ -185,8 +186,8 @@ PATTERNS = [
          verdict="結果）△〜○　ループポイントのある所は置き換えられる。gsd-planner と gsd-executor は置き換えられない。",
          setup=step_setup(False),
          cols=step_cols(False),
-         points=["① 起動の形は、既定に追加する形と、既定をオフにして置き換える形の 2 つ。/gsd-new-project など 19 コマンドでは起動されない。",
-                 "② config.json で既定のサブエージェントをオフにすると置き換えになる。gsd-planner・gsd-executor はオフにできない。",
+         points=["① 起動の形は 2 つ。GSD 標準に追加する形と、config.json で GSD 標準をオフにして置き換える形。",
+                 "② 置き換えには、config.json で GSD 標準をオフにする。gsd-planner・gsd-executor はオフにできない。",
                  "③ step に止める力は無い。自作の plan-checker が問題を見つけても、gsd-planner への差し戻しは起きない。"]),
     dict(key="C", auto_fig=("△ 使える", "起動される場所はパターンB と同じ。ただし plan:pre の fork skill が 2 回実行される。"),
          auto=('△', '使える（ただし plan:pre の skill が 2 回動く）', '使える。起動される場所はパターンB と同じ。ただし plan:pre の skill が 2 回動く。'), title="パターンC（Capability の step が fork skill を呼び、skill が自作を起動する）",
@@ -196,18 +197,18 @@ PATTERNS = [
          points=["① パターンB との違いは、step が skill を呼び、その skill が自作を子として起動すること。",
                  "② skill も、自分たちの下準備（setup）で .claude/skills/ に配置する（Capability に入れても配置されない）。",
                  "③ /gsd-autonomous では、plan:pre の skill が 2 回動く。"]),
-    dict(key="D", auto_fig=("○ 使える", "指示を案件の CLAUDE.md で渡した検証では、起動された既定のサブエージェント 8 体の全部が、自作の子を起動した。"),
-         auto=('○', '使える（起動された 8 体の全部が子を起動した）', '使える。指示を案件の CLAUDE.md で渡すと、起動された 8 体の全部が子を起動した。'), title="パターンD（GSD の既定のサブエージェントが、fork skill で自作の子を起動する）",
-         verdict="結果）△　置き換えではない。既定のサブエージェントは必ず動き、作業の一部を自作の子に任せる形。",
+    dict(key="D", auto_fig=("○ 使える", "指示を案件の CLAUDE.md で渡した検証では、起動されたGSD 標準のサブエージェント 8 体の全部が、自作の子を起動した。"),
+         auto=('○', '使える（起動された 8 体の全部が子を起動した）', '使える。指示を案件の CLAUDE.md で渡すと、起動された 8 体の全部が子を起動した。'), title="パターンD（GSD のGSD 標準のサブエージェントが、fork skill で自作の子を起動する）",
+         verdict="結果）△　置き換えではない。GSD 標準のサブエージェントは必ず動き、作業の一部を自作の子に任せる形。",
          setup=[OF(".claude/agents/own-○○.md", "自作のサブエージェント（子）の定義"),
                 OF(".claude/skills/own-○○/SKILL.md", "fork skill（context: fork・agent: own-○○）"),
-                OF("CLAUDE.md（案件の直下）", "既定のサブエージェントへの指示:", "「最初に Skill で own-○○ を呼ぶ」",
+                OF("CLAUDE.md（案件の直下）", "GSD 標準のサブエージェントへの指示:", "「最初に Skill で own-○○ を呼ぶ」",
                    "（" + CONF_JSON + " の agent_skills でも渡せる）")],
          cols={"execute": [G("gsd-executor", "Skill の道具で fork skill を呼ぶ",
                               chain=[SK("own-○○/SKILL.md", "context: fork・agent: own-○○"),
                                      O("own-○○", "fork skill が子として起動する")])]},
          note=NOTE_D,
-         points=["① 図は gsd-executor の 1 体の例。既定のサブエージェントは必ず動き、子が作業をしても、自分のルールで最後まで動く。",
+         points=["① 図は gsd-executor の 1 体の例。GSD 標準のサブエージェントは必ず動き、子が作業をしても、自分のルールで最後まで動く。",
                  "② 子を起動できるのは、Skill の道具を持つ 22 体だけ。残りの 14 体には、config の agent_tools で道具を追加する。",
                  "③ 指示に従わない回がある（gsd-plan-checker は 6 回中 3 回）。"]),
     dict(key="E", auto_fig=("△ 一部だけ使える", "自作が起動されるのは実装の最後の verify:post だけ。相談（discuss）の前後の文は、メインエージェントに渡らない。"),
@@ -222,7 +223,7 @@ PATTERNS = [
                "execute": [G("gsd-executor", "前後に文を入れられない（必ず動く）"),
                            O("own-verify", "追加: 最後の verify:post の文")],
                "verify": [O("own-debugger", "置き換え: verify:pre の文"), OFF("gsd-debugger", "文で自作に置き換え")]},
-         points=["① 依頼文に「自作を起動する」「既定の代わりに自作を起動する」と書く形。従うかはメインエージェントの判断で、保証は無い。",
+         points=["① 依頼文に「自作を起動する」「GSD 標準の代わりに自作を起動する」と書く形。従うかはメインエージェントの判断で、保証は無い。",
                  "② 文を入れられるのは discuss・verify・ship の前後の 6 か所だけ。plan と execute には入れられない。",
                  "③ /gsd-verify-work では、gsd-debugger・gsd-planner・gsd-plan-checker が自作に置き換わった。"]),
 ]
@@ -232,7 +233,7 @@ COMPARE_HEAD = [
     "【パターンA】\n計画書（PLAN.md）の agent_hint の欄に、自作のサブエージェントの名前を書く",
     "【パターンB】\ncapability.json の steps に、ループポイントと自作のサブエージェント（ref.agent）を書く",
     "【パターンC】\ncapability.json の steps に、ループポイントと fork skill（ref.skill）を書き、skill が自作を起動する",
-    "【パターンD】\nGSD の既定のサブエージェントに「fork skill を呼ぶ」指示を渡し、自作を子として起動させる",
+    "【パターンD】\nGSD のGSD 標準のサブエージェントに「fork skill を呼ぶ」指示を渡し、自作を子として起動させる",
     "【パターンE】\ncapability.json の contributions に、メインエージェント宛ての「自作を起動する」文を書く",
 ]
 COMPARE_ROWS = [
@@ -240,7 +241,7 @@ COMPARE_ROWS = [
         ("△", "gsd-executor だけ。別のサブエージェントの名前を書いても置き換わらない"),
         ("△〜○", "ループポイントのある所の 9 体（調査・計画のチェック・コードレビュー・検証・監査）。gsd-planner と gsd-executor はオフにできない"),
         ("△〜○", "パターンB と同じ"),
-        ("✕", "置き換えではない。既定のサブエージェントは必ず動き、自作は子として追加される"),
+        ("✕", "置き換えではない。GSD 標準のサブエージェントは必ず動き、自作は子として追加される"),
         ("△", "/gsd-verify-work の中の gsd-debugger・gsd-planner・gsd-plan-checker。メインエージェントが文に従った時だけ"),
     ]),
     ("使えるコマンドの範囲", [
@@ -266,7 +267,7 @@ COMPARE_ROWS = [
     ]),
     ("GSD の設定を変えずに使えるか", [
         ("○", "GSD の正規の欄を使う。設定は変えない"),
-        ("△", "置き換えるには、config.json で既定のサブエージェントをオフにする"),
+        ("△", "置き換えるには、config.json で GSD 標準のサブエージェントをオフにする"),
         ("△", "パターンB と同じ"),
         ("△〜○", "変えない。Skill の道具が無い 14 体に使う時だけ、config の agent_tools で道具を追加する"),
         ("○", "変えない"),
@@ -275,7 +276,7 @@ COMPARE_ROWS = [
         ("", "自作のサブエージェントの定義"),
         ("", "自作のサブエージェントの定義（Capability に入れても配置されない）"),
         ("", "自作のサブエージェントの定義と skill"),
-        ("", "自作のサブエージェントの定義と skill、既定のサブエージェントへの指示の文"),
+        ("", "自作のサブエージェントの定義と skill、GSD 標準のサブエージェントへの指示の文"),
         ("", "自作のサブエージェントの定義"),
     ]),
 ]
@@ -286,7 +287,7 @@ OUTSIDE_ROWS = [
      "GSD が gsd-○○ を起動する直前に、hook（PreToolUse）で起動するサブエージェントを自作に書き換える",
      ("○", "全部のサブエージェントが自作に置き換わった。/gsd-autonomous で 10 回中 10 回、--auto で 9 回中 9 回。実装・人の確認・/gsd-quick でも全部"),
      "Claude Code 以外の実行環境には無い。hook の設定は setup で配置する。自作は GSD の約束（成果物・コミット）を守る必要がある。"
-     "config の agent_skills の skill は、既定の名前（gsd-○○）の欄に書く"),
+     "config の agent_skills の skill は、GSD 標準の名前（gsd-○○）の欄に書く"),
     ("G　同じ名前のファイルで上書きする",
      ".claude/agents/gsd-○○.md を自作の内容にする",
      ("△", "GSD は gsd-○○ を起動し、動いたのは自作の内容だった。/gsd-autonomous で 10 回中 10 回"),
@@ -500,7 +501,7 @@ def sheet2_cells(ws):
 
 
 ROLE_ROWS = []          # own5_data.fill が入れる（ロール, A, B・C, D, E, 検証の名前）
-ROLE_HEAD = ["GSD のサブエージェント（ロール）", "パターンA\nagent_hint", "パターンB・C\nCapability の step", "パターンD\n既定のサブエージェントからの委任",
+ROLE_HEAD = ["GSD のサブエージェント（ロール）", "パターンA\nagent_hint", "パターンB・C\nCapability の step", "パターンD\nGSD 標準のサブエージェントからの委任",
              "パターンE\nメインエージェント宛ての文"]
 ROLE_NOTES = [
     "○ = 実機で置き換わった（パターンD は、子を起動できた）。△ = 条件つき、または毎回ではない。✕ = できなかった。",
@@ -623,7 +624,7 @@ def draw_column(d, col, items, Y0, side, numbers):
 
 
 def draw_child(d, it, parent, x, y, w):
-    """既定のサブエージェントが fork skill を呼び、skill が起動する自作の子（パターンD）と、書く計画書（パターンA）。"""
+    """GSD 標準のサブエージェントが fork skill を呼び、skill が起動する自作の子（パターンD）と、書く計画書（パターンA）。"""
     prev, top = parent, y + ITEM_H + 24
     for c in it.get("chain", []):
         s = item_box(d, c, x, top, w)
@@ -714,7 +715,8 @@ def figure(p, Y0):
         draw_column(d, col, p["cols"].get(col[0], []), Y0, col[0] in p.get("side", ()), numbers)
         mark, why = CAN[p["key"]][col[0]]                # この列のコマンドで、自作を起動できるか
         d.shape(col[1] + 2, Y0 + FH - 148 - CAN_H, col[2] - 10, CAN_H, "roundRect", fill="FFFFFF", line=MARK_COLOR[mark],
-                lw=1.25, adj=10000, text=[[(CAN_HEAD[mark], {"bold": True, "color": MARK_COLOR[mark], "size": 10})], why],
+                lw=1.25, adj=10000, text=[[(CAN_HEAD[mark], {"bold": True, "color": MARK_COLOR[mark], "size": 10})]]
+                + [t + "。" for t in why.split("。") if t],
                 size=8.5, font=YU, color=INK, ins=(4, 2, 4, 2), name="このコマンドで自作を起動できるか")
 
     h = setup_files(d, p["setup"], p.get("note", NOTE), FX + 22, Y0 + 132, 306)
