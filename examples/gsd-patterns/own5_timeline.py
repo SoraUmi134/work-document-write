@@ -70,6 +70,66 @@ COMPARE = "モックと見比べる"
 FIND_GAP = "ずれの原因を調べる"
 
 
+# パターンの図で、箱の下に紫の書類で描く「作るファイル」。GSD 標準は名前の頭で、自作の物は役割の例で決める
+FILE_LINE, FILE_FILL = "7030A0", "EBD9F5"      # 作られるファイルは紫。ほかの線・箱と同じ色にしない
+GSD_FILES = {
+    "gsd-roadmapper": ["ROADMAP.md", "STATE.md"],
+    "gsd-planner": ["PLAN.md"],
+    "gsd-executor": ["コード", "SUMMARY.md"],
+    "gsd-verifier": ["VERIFICATION.md"],
+    "gsd-debugger": ["調査の記録"],
+}
+OWN_FILES = {LIST_SCREENS: ["画面の一覧"], READ_MOCK: ["読み取り結果"], EXPORT: ["モックの画像"], BUILD: ["コード"],
+             COMPARE: ["見比べた結果"], FIND_GAP: ["ずれの原因"], "確認する画面を一覧にする": ["確認する画面の一覧"]}
+PAPER_H, PAPER_GAP = 24, 12
+
+
+def files_of(it):
+    if it.get("nofile") or it["kind"] in ("off", "doc", "skill"):
+        return []
+    if it["kind"] == "gsd":
+        return next((v for k, v in GSD_FILES.items() if it["name"].startswith(k)), [])
+    return OWN_FILES.get(it.get("role"), [])
+
+
+def papers(d, x, y, w, files, linked):
+    """箱の下（y は箱の下端）に、作るファイルを 1 つずつ紫の書類で描く。下端の y を返す。
+
+    linked は、箱の下に次の物への線がある時。線を左に寄せるので、書類は右に寄せる。"""
+    px, total = (x + w * 0.3, w * 0.7) if linked else (x + 8, w - 16)
+    side = (total - 6 * (len(files) - 1)) / len(files)
+    wide = side >= 58                                   # 横に並ばない時は、縦に積む
+    top = y + PAPER_GAP
+    for j, f in enumerate(files):
+        fx, fy, fw = (px + j * (side + 6), top, side) if wide else (px, top + j * (PAPER_H + 4), total)
+        paper = d.shape(fx, fy, fw, PAPER_H, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
+                        text=[[(f, {"bold": True, "size": 8})]], size=8, font=bo.YU, color=bo.INK, ins=(1, 1, 1, 1),
+                        anchor="t", name="作るファイル " + f)
+        if wide or j == 0:
+            d.connector((paper.site(0)[0], y), (paper, 0), color=FILE_LINE, lw=1.5, name="書く")
+    return top + PAPER_H if wide else top + len(files) * (PAPER_H + 4) - 4
+
+
+def legend_file(d, x, y, arrow=True):
+    """凡例の下に足す 1 行。紫の矢印（作る）と、紫の書類（作るファイル）。"""
+    if arrow:
+        d.connector((x, y + 9), (x + 15, y + 9), color=FILE_LINE, lw=1.5, name="凡例のファイルの線")
+    d.shape(x + 18, y + 2, 16, 14, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=0.75, name="凡例のファイル")
+    d.text(x + 40, y, 290, 18, "紫の矢印と書類 = 作るファイル", size=9.5, font=bo.UD, color=bo.INK,
+           name="凡例のファイルの文")
+
+
+def purple_legend(el):
+    """まとまりの中の凡例に「書く」の緑の線があれば、紫に変える（ファイルを作る線を紫にしたため）。変えたかも返す。"""
+    def fix(m):
+        if 'name="書く"' not in m.group(0):
+            return m.group(0)
+        return re.sub(r'<a:schemeClr val="accent3"\s*/>|<a:schemeClr val="accent3">.*?</a:schemeClr>',
+                      f'<a:srgbClr val="{FILE_LINE}"/>', m.group(0), flags=re.S)
+    new = re.sub(r"<xdr:cxnSp[ >].*?</xdr:cxnSp>", fix, el, flags=re.S)
+    return new, new != el or FILE_LINE in el
+
+
 def DOC(*lines):
     return dict(kind="doc", name=lines[0], lines=list(lines))
 
@@ -124,7 +184,7 @@ def step_slots(fork):
 
 
 def child(parent, name, role, sub="指示に従い、fork skill を呼ぶ"):
-    return [S(BODY, G(parent, sub), O(name, "Claude Code が、親の子として起動", role=role),
+    return [S(BODY, G(parent, sub), O(name, "Claude Code が、親の子として起動", role=role, nofile=True),
               SK(name + "/SKILL.md", "context: fork・agent: " + name),
               links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})]
 
@@ -146,7 +206,7 @@ SLOTS = {
     "D": {
         "np": [S(BODY, G(bo.NP_GSD, "置き換わらない"))],
         "discuss": [],
-        "plan": [S(BODY, G("gsd-planner", "計画書に agent_hint を書く"), DOC("計画書 PLAN.md", "agent_hint: own-executor"))],
+        "plan": [S(BODY, G("gsd-planner", "計画書に agent_hint を書く", nofile=True), DOC("計画書 PLAN.md", "agent_hint: own-executor"))],
         "execute": [S(BODY, O("own-executor", "gsd-executor の代わり", role=BUILD), OFF("gsd-executor", "agent_hint で振り分け")),
                     S(BODY, G("gsd-verifier", "置き換わらない"))],
         "verify": [S(BODY, G("gsd-debugger など", "置き換わらない"))],
@@ -181,7 +241,7 @@ FLOW = {
         "fork skill はファイルで、サブエージェントを起動しない。起動するのは Claude Code。"]),
     "E": ("execute", "fork skill で、自作サブエージェントが起動される流れ", [
         "1. 親（GSD 標準のサブエージェント）が、Skill の道具で own-○○ を呼ぶ。",
-        "2. Claude Code が、own-○○ を親の子として起動する。SKILL.md の本文が依頼文になる。",
+        "2. Claude Code が、own-○○ を親の子として起動する。",
         "起動するのは Claude Code。メインエージェントは関わらない。"]),
 }
 
@@ -196,7 +256,7 @@ WORDING = {
 
 # まとまりから外す図形の名前（起動される物・矢印・番号）
 DROP = re.compile(r"^(サブエージェント |fork skill |独自の skill |起こす矢印|読む$|書く$|番号$|列の説明の文$|起動されない物$|"
-                  r"使わない印$|できない所$|計画書$|起動される場所|流れの説明|線の横の文字)")
+                  r"使わない印$|できない所$|計画書$|起動される場所|流れの説明|線の横の文字|作るファイル |凡例のファイル)")
 TOKEN = re.compile(r"<xdr:(grpSp|sp|cxnSp|pic)[ >]|</xdr:(grpSp|sp|cxnSp|pic)>")
 
 
@@ -239,8 +299,8 @@ def item(d, it, x, y, w, box_h=BOX_H):
         return s, GHOST_H
     if kind == "doc":
         lines = [[(it["lines"][0], {"bold": True})]] + [[(t, {"color": v4.PURPLE})] for t in it["lines"][1:]]
-        return v4.box(d, x, y, w, 56, lines, fill=bo.GREEN, line=bo.GREEN_LINE, size=9, name="計画書",
-                      prst="flowChartDocument", dash="dash", anchor="t"), 56
+        return d.shape(x, y, w, 56, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1, text=lines, size=9,
+                       font=bo.YU, color=bo.INK, ins=(4, 2, 4, 2), anchor="t", name="計画書"), 56
     head, fill, line = {"gsd": ("GSD のサブエージェント", bo.GREEN, bo.GREEN_LINE),
                         "own": ("自作のサブエージェント", bo.BLUE, bo.BLUE_LINE),
                         "skill": ("fork skill のファイル", bo.BLUE, bo.BLUE_LINE),
@@ -277,23 +337,31 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H):
     v4.number(d, ax + 4, bar_bottom + 4, f"({number})")
     if slot["call"]:
         side_text(d, ax + 5, bar_bottom + 33, slot["call"])
-    y, prev, shapes = bar_bottom + BOX_TOP, None, []
+    y, prev, shapes, had_paper = bar_bottom + BOX_TOP, None, [], False
     for k, it in enumerate(slot["stack"]):
         link = slot["links"].get(k - 1) if prev is not None else None
         if link:                                        # 上の物が、下の物を起動する・読む
-            y += LINK_GAP - 8
+            y += 8 if had_paper else LINK_GAP - 8
         elif prev is not None and it["kind"] == "doc":
             y += 16
         s, h = item(d, it, x, y, w, box_h)
         if prev is None and tag is None:                # 札の無い物（GSD 標準）は、メインエージェントから箱へ直に引く
             v4.line(d, slot["by"], (ax, bar_bottom), (s, 0))
-        if link:
+        if link and had_paper:                          # 書類を右に置いたので、線は左に寄せる
+            lx = x + w * 0.14
+            v4.line(d, link[0], (lx, prev.site(2)[1]), (lx, y))
+            side_text(d, lx + 5, y - 13, link[1])
+        elif link:
             v4.line(d, link[0], (prev, 2), (s, 0))
             side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 8, link[1])
         elif prev is not None and it["kind"] == "doc":
-            v4.line(d, "write", (prev, 2), (s, 0))
+            d.connector((prev, 2), (s, 0), color=FILE_LINE, lw=1.5, name="書く")
         shapes.append(s)
         prev, y = s, y + h + 8
+        files = files_of(it)
+        had_paper = bool(files)
+        if files:
+            y = papers(d, x, y - 8, w, files, k in slot["links"]) + 8
     return y - 8, shapes
 
 
@@ -318,15 +386,18 @@ def draw(key, geo):
         if cmd in NOTES.get(key, []):
             d.text(cx + 12, bottom + 12, cw - 24, 64, NOTE_DISCUSS, size=9, font=bo.YU, color=bo.SUB, name="列の説明の文")
         if key in FLOW and FLOW[key][0] == cmd:
+            bottom = drawn[0][-1].site(2)[1]            # 流れの箱は、fork skill の列の下に置く
             _, title, lines = FLOW[key]
-            top = bottom + 12
+            top = bottom + 8
             last = drawn[0][-1]
-            box = d.shape(cx + 6, top, cw - 12, can_top - 10 - top, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75,
+            box = d.shape(cx + 6, top, cw - 12, can_top - 4 - top, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75,
                           text=[[(title, {"bold": True, "size": 9})]] + lines, size=8, font=bo.YU, color=bo.INK,
                           align="l", anchor="t", ins=(6, 4, 6, 3), name="流れの説明")
             lx = last.site(2)[0]
             v4.line(d, "read", (lx, top), (lx, last.site(2)[1]), tail=False)
             del box
+    if "legend" in geo:
+        legend_file(d, *geo["legend"], arrow=not geo["legend_has_line"])
     return d
 
 
@@ -346,7 +417,7 @@ def rework(xml, key, next_id):
     start = xml.rindex("<xdr:grpSp>", 0, m.start())
     kids, end = children(xml, start)
     geo = {"cols": [], "num_x": {}}
-    drop, numbers = [], []
+    drop, numbers, recolor = [], [], None
     names = {"/gsd-new-project": "np", "/gsd-discuss-phase": "discuss", "/gsd-plan-phase": "plan",
              "/gsd-execute-phase": "execute", "/gsd-verify-work": "verify"}
     for a, b in kids:
@@ -357,6 +428,10 @@ def rework(xml, key, next_id):
             geo["bar_bottom"] = y + h
         elif name.startswith("このコマンドで"):
             geo["can_top"] = y
+        elif name == "凡例":
+            geo["legend"] = (x, y + h + 1)
+            new, geo["legend_has_line"] = purple_legend(xml[a:b])
+            recolor = (a, b, new)
         elif name == "番号":
             numbers.append((x, y))
         if DROP.match(name) and not (name == "読む" and w > 1):   # 横向きの「読む」は、左の列への線なので残す
@@ -369,8 +444,8 @@ def rework(xml, key, next_id):
     d = draw(key, geo)
     inner, used = fragment(d, next_id)
     out, pos = [], start
-    for a, b, _, _ in drop:
-        out.append(xml[pos:a])
+    for a, b, new in sorted([(a, b, "") for a, b, _, _ in drop] + [recolor]):
+        out.append(xml[pos:a] + new)
         pos = b
     out.append(xml[pos:end])
     print(f"  パターン{key}: 外した図形 {len(drop)} 個、描いた図形 {d.count} 個")
@@ -403,6 +478,50 @@ def add_roles(xml, key):
     return xml
 
 
+OLD12 = re.compile(r"^(作るファイル |凡例のファイル|書く$)")
+
+
+def add_files12(xml, key, next_id):
+    """パターン1・2 の図に、作るファイルの紫の書類を追加する。「渡す物」の書類は下へ動かし、読む線を左に寄せて引き直す。"""
+    m = re.search(r'<xdr:cNvPr id="\d+" name="[^"]*" descr="xdraw:merge' + key + '"', xml)
+    if not m:
+        return xml, next_id
+    start = xml.rindex("<xdr:grpSp>", 0, m.start())
+    kids, end = children(xml, start)
+    els = [(a, b) + info(xml[a:b]) for a, b in kids]
+    boxes = [e for e in els if e[2].startswith("サブエージェント ")]
+    d = Drawing(tag="files" + key, name="作るファイル")
+    edits = []                                          # (開始, 終了, 新しい XML)。空の文字は削除
+    for a, b, name, x, y, w, h, _ in els:
+        if OLD12.match(name):
+            edits.append((a, b, ""))
+        elif name == "凡例":
+            legend_file(d, x, y + h + 1)
+    for _, _, name, x, y, w, h, _ in boxes:
+        it = dict(kind="gsd", name=name[len("サブエージェント "):])
+        files = files_of(it)
+        give = next((e for e in els if e[2].startswith("渡す物 ") and abs(e[3] - x) < 1 and e[4] > y), None)
+        for a, b, n2, x2, y2, w2, h2, _ in els:         # 箱から「渡す物」への、前の縦の読む線
+            if n2 == "読む" and w2 <= 1 and x <= x2 <= x + w and y2 >= y + h - 1:
+                edits.append((a, b, ""))
+        bottom = papers(d, x, y + h, w, files, bool(give)) if files else y + h
+        if give:
+            a, b, top = give[0], give[1], bottom + 14 if files else y + h + 24
+            el = xml[a:b]
+            el = re.sub(r'(<a:off x="-?\d+" y=")(-?\d+)(")', lambda g: g.group(1) + str(round(top * EMU)) + g.group(3), el, count=1)
+            edits.append((a, b, el))
+            lx = x + w * 0.14 if files else x + w / 2
+            v4.line(d, "read", (lx, y + h), (lx, top))
+    inner, used = fragment(d, next_id)
+    out, pos = [], start
+    for a, b, new in sorted(edits):
+        out.append(xml[pos:a] + new)
+        pos = b
+    out.append(xml[pos:end])
+    print(f"  パターン{key}: 作るファイルの図形 {d.count} 個")
+    return xml[:start] + "".join(out) + inner + xml[end:], next_id + used
+
+
 # GSD の標準の流れ（冒頭の図）。列ごとに、左から起動される順。
 # (種類, 名前, 何をするか, 作るファイル, 読むファイルを作った物の番号)。種類 main は、メインエージェントが自分で実行する作業
 FLOW_COLS = [
@@ -427,7 +546,6 @@ FLOW_COLS = [
 FLOW_LEGEND = [("cmd", "人のコマンドで、メインエージェントが動く"), ("spawn", "サブエージェントを起動する（呼び出す）"),
                ("file", "ファイルを作る・更新する（矢印の先がファイル）"), ("read", "読む（矢印の先のファイルを読む）"),
                ("boundary", "コマンドごとの境目（その上のコマンドで動く範囲）")]
-FILE_LINE, FILE_FILL = "7030A0", "EBD9F5"      # 作られるファイルは紫。ほかの線・箱と同じ色にしない
 
 
 def flow_line(d, kind, a, b, tail=True):
@@ -503,6 +621,7 @@ def main(src, dst):
             xml, next_id = rework(xml, key, next_id)
         for key in ("1", "2"):
             xml = add_roles(xml, key)
+            xml, next_id = add_files12(xml, key, next_id)
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
             for it in z.infolist():
                 data = xml.encode("utf-8") if it.filename == PART else z.read(it.filename)
