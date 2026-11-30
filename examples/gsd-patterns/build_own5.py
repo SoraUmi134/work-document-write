@@ -56,7 +56,7 @@ CONCLUSIONS = [
     "[1] 1 つのパターンで、GSD の全部のサブエージェントを自作に置き換えることはできない",
     "[2] パターンA は gsd-executor だけ、パターンB・C はループポイントのある所のサブエージェントだけを置き換えられる",
     "[3] パターンD・E は、既定のサブエージェントやメインエージェントに自作の起動を任せる形で、毎回は効かない",
-    "[4] どのパターンでも、自作のサブエージェントの定義は、案件ごとの setup で .claude/ に配置する必要がある",
+    "[4] どのパターンでも、自作のサブエージェントの定義は GSD が配置しない。案件ごとに、自分たちで .claude/ に配置する下準備（setup）が要る",
     "[5] GSD の外の仕組み（Claude Code の hook）を使うと、全部のサブエージェントを置き換えられる。/gsd-autonomous でも同じ（シート 2 の参考）",
     "[6] /gsd-autonomous（人に聞かずに自動で進めるコマンド）でも、パターンA・B・D はそのまま使える。パターンC・E は一部が違う",
     "[7] 自作に skill を持たせるには、自作の定義ファイルの skills の欄に書く。config の agent_skills に自作の名前を書いても渡らない（シート 2 の参考）",
@@ -64,11 +64,12 @@ CONCLUSIONS = [
 TERMS = [
     "言葉）メインエージェント = 人と話し、コマンドの手順どおりにサブエージェント（作業を任せる別の AI）を起動する AI。",
     "　　　ループポイント = Capability（GSD に部品を追加する正式な仕組み）の処理を挿入できる場所（plan:pre など）。",
-    "　　　fork skill = 呼ぶと、指定したサブエージェントを子として起動する skill。　setup = 案件ごとに 1 回、自作の部品を .claude/ に配置する作業。",
+    "　　　fork skill = 呼ぶと、指定したサブエージェントを子として起動する skill。",
+    "　　　setup = 自分たちで行う下準備。GSD が配置しない自作の部品（定義ファイルなど）と設定を、案件ごとに 1 回、自分たちで配置する。",
 ]
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
-FX, FW, FH = 45, 1516, 680
+FX, FW, FH = 45, 1516, 696
 BAR_X, BAR_W = 401, 1148
 CMDS = [("np", 401, 150, "/gsd-new-project", "案件を始める"), ("discuss", 563, 150, "/gsd-discuss-phase", "決め事を相談"),
         ("plan", 725, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 987, 320, "/gsd-execute-phase", "作る"),
@@ -85,8 +86,9 @@ def O(name, sub=None, **kw):
     return dict(kind="own", name=name, sub=sub, **kw)
 
 
-def OFF(name):
-    return dict(kind="off", name=name, sub=None)
+def OFF(name, why):
+    """起動されない既定のサブエージェント。why は起動されない理由（自作を置くだけでは止まらない）。"""
+    return dict(kind="off", name=name, sub=why)
 
 
 def NONE(text):
@@ -111,7 +113,7 @@ CONF_OFF = GF(CONF_JSON, '既定のサブエージェントをオフ:  "research
 STEP_COLS = lambda arrow: {  # noqa: E731  パターンB・C の列（arrow は「step」の後ろに付ける字）
     "np": [NONE("ループポイントが無い\n（自作を起動できない）")],
     "plan": [O("own-researcher", f"plan:pre{arrow}（既定の researcher の代わり）"),
-             OFF("gsd-phase-researcher"),
+             OFF("gsd-phase-researcher", "config.json でオフにした"),
              G("gsd-planner", "オフにできない（必ず動く）")],
     "execute": [G("gsd-executor", "オフにできない（必ず動く）")],
 }
@@ -122,7 +124,7 @@ PATTERNS = [
          setup=[OF(".claude/agents/own-executor.md", "自作のサブエージェントの定義"),
                 GF(CAP_JSON, "contributions に、gsd-planner への指示:", "「計画書に agent_hint: own-executor を書く」")],
          cols={"plan": [G("gsd-planner", doc=["計画書 PLAN.md", "agent_hint: own-executor"])],
-               "execute": [O("own-executor", "gsd-executor の代わりに起動される"), OFF("gsd-executor"),
+               "execute": [O("own-executor", "gsd-executor の代わりに起動される"), OFF("gsd-executor", "agent_hint で自作に振り分け"),
                            G("gsd-verifier", "置き換わらない")],
                "verify": [G("gsd-debugger など", "置き換わらない")]},
          points=["① 置き換わるのは、/gsd-execute-phase の gsd-executor だけ（4 回中 4 回）。",
@@ -145,7 +147,7 @@ PATTERNS = [
                 CONF_OFF],
          cols=STEP_COLS(" → skill"),
          points=["① パターンB との違いは、step が skill を呼び、その skill が自作を子として起動すること。",
-                 "② skill も setup で .claude/skills/ に配置する（Capability に入れても配置されない）。",
+                 "② skill も、自分たちの下準備（setup）で .claude/skills/ に配置する（Capability に入れても配置されない）。",
                  "③ /gsd-autonomous では、plan:pre の skill が 2 回動く。"]),
     dict(key="D", auto=('○', '使える（起動された 8 体の全部が子を起動した）', '使える。指示を案件の CLAUDE.md で渡すと、起動された 8 体の全部が子を起動した。'), title="パターンD（GSD の既定のサブエージェントが、fork skill で自作の子を起動する）",
          verdict="結果）△　置き換えではない。既定のサブエージェントは必ず動き、作業の一部を自作の子に任せる形。",
@@ -163,7 +165,7 @@ PATTERNS = [
                 GF(CAP_JSON, 'contributions:  { "point": "verify:pre",', '    "into": "orchestrator", … }',
                    "文:「gsd-debugger の代わりに own-debugger を起動する」")],
          cols={"plan": [NONE("メインエージェント宛ての文を\n入れられない（インストールで止まる）")],
-               "verify": [O("own-debugger", "verify:pre の文（gsd-debugger の代わり）"), OFF("gsd-debugger")]},
+               "verify": [O("own-debugger", "verify:pre の文（gsd-debugger の代わり）"), OFF("gsd-debugger", "文で自作に置き換え")]},
          points=["① 図は verify:pre の 1 体の例。依頼文に「自作を起動する」と書く形で、従うかはメインエージェントの判断。保証は無い。",
                  "② 文を入れられるのは discuss・verify・ship の前後の 6 か所だけ。plan と execute には入れられない。",
                  "③ /gsd-verify-work では、gsd-debugger・gsd-planner・gsd-plan-checker が自作に置き換わった。"]),
@@ -213,7 +215,7 @@ COMPARE_ROWS = [
         ("△〜○", "変えない。Skill の道具が無い 14 体に使う時だけ、config の agent_tools で道具を追加する"),
         ("○", "変えない"),
     ]),
-    ("案件ごとの setup で配置する物", [
+    ("案件ごとに自分たちで行う下準備（setup）で配置する物", [
         ("", "自作のサブエージェントの定義"),
         ("", "自作のサブエージェントの定義（Capability に入れても配置されない）"),
         ("", "自作のサブエージェントの定義と skill"),
@@ -338,8 +340,6 @@ def sheet1_cells(ws):
     tops = []
     for p in PATTERNS:
         rows.put(p["title"], 18, 30)
-        rows.put(p["verdict"], 12, 22, col=3)
-        rows.put(f"/gsd-autonomous（自動で進めるコマンド）で使えるか）{p['auto'][0]}　{p['auto'][2]}", 12, 22, col=3)
         tops.append(rows.y_of(rows.r) + 6)
         rows.skip(fig_rows + 2)
     rows.put("以上", 12, 20)
@@ -486,7 +486,7 @@ def sheet3_cells(ws):
 def item_box(d, it, x, y, w, h=ITEM_H):
     kind, name, sub = it["kind"], it["name"], it.get("sub")
     if kind in ("off", "none"):
-        text = name.split("\n") if kind == "none" else [name, "（起動されない）"]
+        text = name.split("\n") if kind == "none" else [name, sub, "（起動されない）"]
         s = v4.ghost(d, x, y, w, h, [[(t, {"size": 9})] for t in text],
                      name="できない所" if kind == "none" else "起動されない物")
         if kind == "off":
@@ -588,12 +588,14 @@ def setup_files(d, files, x, y, w):
     枠の高さを返す。"""
     # 書類の形は下の 2 割ほどが波になるので、文の高さを 0.8 で割って箱の高さにする
     heights = [round((10 + 13 * (1 + len(lines))) / 0.8) for _, _, lines in files]
-    h = 26 + sum(heights) + 5 * (len(files) - 1) + 8
+    h = 42 + sum(heights) + 5 * (len(files) - 1) + 8
     with d.group("setup が配置する物"):
         d.shape(x, y, w, h, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75, name="setup の枠")
-        d.text(x + 6, y + 4, w - 12, 18, "setup が配置する物（案件ごとに 1 回）", size=9.5, font=YU, color=INK, bold=True,
-               wrap="none", name="setup の題")
-        top = y + 26
+        d.text(x + 6, y + 4, w - 12, 16, "自分たちで行う下準備（setup）で配置する物", size=9.5, font=YU, color=INK,
+               bold=True, wrap="none", name="setup の題")
+        d.text(x + 6, y + 22, w - 12, 16, "GSD は配置しない。案件ごとに 1 回、自分たちで置く", size=8.5, font=YU, color=SUB,
+               wrap="none", name="setup の説明")
+        top = y + 42
         for (kind, path, lines), fh in zip(files, heights):
             fill, line = (GREEN, GREEN_LINE) if kind == "gsd" else (BLUE, BLUE_LINE)
             v4.box(d, x + 8, top, w - 16, fh, [[(path, {"bold": True})]] + lines, fill=fill, line=line, size=9,
