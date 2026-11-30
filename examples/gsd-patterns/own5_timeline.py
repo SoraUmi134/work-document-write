@@ -30,7 +30,7 @@ PART = "xl/drawings/drawing1.xml"
 EMU = 12700
 BOX_H, GHOST_H, TAG_H = 70, 58, 26
 BOX_HS = {"E": 60}
-SKILL_HS = {"E": 34}              # 親の書類を一番下に置くので、fork skill の書類を低くする                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
+SKILL_HS = {}              # 親の書類を一番下に置くので、fork skill の書類を低くする                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
 TAG_TOP, BOX_TOP = 49, 80          # メインエージェントの下端からの距離
 LINK_GAP = 28                      # fork skill と、起動されるサブエージェントの間
 
@@ -188,11 +188,12 @@ def step_slots(fork):
     }
 
 
-def child(parent, name, role, made, sub="指示に従い、fork skill を呼ぶ", **parent_kw):
-    """親（GSD 標準）が子（自作）を呼ぶ。子の書類は子の下に、親の書類は一番下に描く（子の結果を受け取ってから作るため）。"""
-    return [S(BODY, G(parent, sub, late=True, **parent_kw), O(name, "Claude Code が、親の子として起動", role=role, files=[made]),
-              SK(name + "/SKILL.md", None),            # context: fork と agent: は、左の列に書いてある
-              links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})]
+def child(parent, name, role, made, sub="指示に従い、fork skill を呼ぶ", files=None, note="これを元に、親が作る"):
+    """親（GSD 標準）が子（自作）を呼ぶ。作業するのは子。子の結果の下に、それを元に親が作るファイルを描く。"""
+    slot = S(BODY, G(parent, sub, nofile=True), O(name, "Claude Code が、親の子として起動", role=role, nofile=True))
+    slot["child"] = dict(skill=name, made=made, note=note,
+                         files=files if files is not None else files_of(dict(kind="gsd", name=parent)))
+    return [slot]
 
 
 BY_TEXT = "文でメインが起動"
@@ -218,12 +219,12 @@ SLOTS = {
         "verify": [S(BODY, G("gsd-debugger など", "置き換わらない"))],
     },
     "E": {
-        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS, "画面の一覧（親に返す）"),
-        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "調べた結果（親に返す）",
+        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS, "画面の一覧\n（親に返す）"),
+        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "調べた結果\n（親に返す）",
                          "advisor モードの時だけ起動"),
-        "plan": child("gsd-planner", "own-plan", READ_MOCK, "読み取り結果（親に返す）"),
-        "execute": child("gsd-executor", "own-execute", BUILD, "コード", files=["SUMMARY.md"]),
-        "verify": child("gsd-debugger", "own-verify", COMPARE, "見比べた結果（親に返す）", "不具合の報告で起動"),
+        "plan": child("gsd-planner", "own-plan", READ_MOCK, "読み取り結果\n（親に返す）"),
+        "execute": child("gsd-executor", "own-execute", BUILD, "コード", files=["SUMMARY.md"], note="報告は、親が書く"),
+        "verify": child("gsd-debugger", "own-verify", COMPARE, "見比べた結果\n（親に返す）", "不具合の報告で起動"),
     },
     "3": {
         "np": [S(BODY, G(bo.NP_GSD, "step を入れられない"))],
@@ -248,8 +249,9 @@ FLOW = {
         "fork skill はファイルで、サブエージェントを起動しない。起動するのは Claude Code。"]),
     "E": ("execute", "fork skill で、自作サブエージェントが起動される流れ", [
         "1. 親（GSD 標準のサブエージェント）が、Skill の道具で own-○○ を呼ぶ。",
-        "2. Claude Code が、own-○○ を親の子として起動する。",
-        "3. 親が、子の結果を受け取ってから、ファイルを作る（紫の線）。"]),
+        "2. Claude Code が、own-○○ を親の子として起動する。SKILL.md の本文が依頼文になる。",
+        "3. 作業するのは子。子は、結果を親に返す。",
+        "4. 親は、子の結果を元に、自分のファイルを作る。"]),
 }
 
 # fork skill が自作サブエージェントを起動する、と読める文の修正（題・比較表の見出し・ポイントの箱）。起動するのは Claude Code
@@ -388,6 +390,41 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
     return y - 8, shapes, made
 
 
+def draw_child(d, slot, x, w, bar_bottom, number, box_h):
+    """親が子を呼ぶ場所（パターンE）。上から、親 → 子 → 子の結果（右）と fork skill（左）→ 親が作るファイル。"""
+    c, ax = slot["child"], x + w / 2
+    v4.number(d, ax + 4, bar_bottom + 4, f"({number})")
+    y = bar_bottom + BOX_TOP
+    parent, _ = item(d, slot["stack"][0], x, y, w, box_h)
+    v4.line(d, "spawn", (ax, bar_bottom), (parent, 0))
+    y += box_h + LINK_GAP - 8
+    own, _ = item(d, slot["stack"][1], x, y, w, box_h)
+    v4.line(d, "spawn", (parent, 2), (own, 0))
+    side_text(d, ax + 5, y - LINK_GAP + 8, "fork skill を呼ぶ")
+    y += box_h
+    row, row_h = y + 12, 50
+    skill = v4.box(d, x, row, w * 0.46, row_h, [[("fork skill", {"size": 7, "color": bo.SUB})],
+                                                 [(c["skill"] + "/", {"bold": True, "size": 7.5})],
+                                                 [("SKILL.md", {"bold": True, "size": 7.5})]],
+                   fill=bo.BLUE, line=bo.BLUE_LINE, size=8, name="fork skill " + c["skill"], prst="flowChartDocument",
+                   dash="dash", anchor="t")
+    v4.line(d, "read", (skill.site(0)[0], y), (skill, 0))
+    made = c["made"].split("\n")
+    paper = d.shape(x + w * 0.5, row, w * 0.5, row_h, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
+                    text=[[(made[0], {"bold": True, "size": 8})]] + [[(t, {"size": 7.5})] for t in made[1:]], size=8,
+                    font=bo.YU, color=bo.INK, ins=(1, 1, 1, 1), anchor="t", name="作るファイル " + made[0])
+    d.connector((paper.site(0)[0], y), (paper, 0), color=FILE_LINE, lw=1.5, name="書く")
+    bottom, finals = row + row_h, []
+    if c["files"]:                                      # 子の結果を元に、親が作るファイル
+        top = row + row_h + 16
+        bottom, finals = papers(d, x, top - PAPER_GAP, w, c["files"], False, arrow=False)
+        lx = x + w * 0.9
+        d.connector((lx, row + row_h), (lx, top), color=FILE_LINE, lw=1.5, name="書く")
+        d.text(x, top - 15, w * 0.87, 12, c["note"], size=8, font=bo.YU, color=bo.SUB, align="r", wrap="none",
+               name="線の横の文字")
+    return bottom, [parent, own, skill], [finals, [paper], []]
+
+
 def draw(key, geo):
     """まとまりの中の座標で、起動される物を描く。geo は、まとまりから読んだ位置。"""
     d = Drawing(tag="timeline" + key, name="起動される順")
@@ -403,7 +440,10 @@ def draw(key, geo):
         for k, slot in enumerate(slots):
             x = cx + (cw - w) / 2 if count == 1 else cx + 12 + k * (w + 12)
             n += 1
-            b, shapes, ps = draw_slot(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H), SKILL_HS.get(key))
+            if "child" in slot:
+                b, shapes, ps = draw_child(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H))
+            else:
+                b, shapes, ps = draw_slot(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H), SKILL_HS.get(key))
             bottom = max(bottom, b)
             bottoms.append(b)
             drawn.append(shapes)
