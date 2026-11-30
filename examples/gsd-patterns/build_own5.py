@@ -252,6 +252,17 @@ OUTSIDE_ROWS = [
      ("○", "plan:post の gate が失敗を返すと、計画のコミットの後で止まり、実装は始まらなかった。/gsd-autonomous の下でも gate は実行された"),
      "止まっても STATE.md は「実行できる」のままなので、人が /gsd-execute-phase を打つと実装に進む想定（未確認）。サブエージェントに判定させる形（agentVerdict）は、止める設定にできない"),
 ]
+# シート 2 の一番下の参考文献（自作の定義を自分たちで配置する理由の根拠）
+REFS_TITLE = "参考文献）自作のサブエージェントの定義を、自分たちの下準備（setup）で .claude/ に配置する理由"
+REFS_ROWS = [
+    ("[1] GSD の docs に、Capability の agents に書いた自作の定義は配置されない（その仕組みがまだ無い）と書かれている",
+     "GitHub の docs（gsd-core v1.23.0）capability-manifest.md「skills and agents」",
+     doc_refs.MANIFEST + "#skills-and-agents"),
+    ("[2] Capability の自作の定義を配置する機能の要望。承認済み（approved-enhancement）で、1.23.0 では未実装",
+     "GitHub の issue（open-gsd/gsd-core）#5738",
+     "https://github.com/open-gsd/gsd-core/issues/5738"),
+]
+
 MARK_COLOR = {"○": OK_GREEN, "△": GOLD, "△〜○": GOLD, "✕": RED, "": INK}
 
 
@@ -431,6 +442,18 @@ def sheet2_cells(ws):
         need = max(lines_of(what, per_line), lines_of(result, per_line) + 3, lines_of(caution, per_line))
         ws.row_dimensions[r].height = max(48, need * 16 + 22)
     table_border(ws, top, r, 2, 6)
+
+    r += 3
+    c = ws.cell(row=r, column=2, value=REFS_TITLE)
+    c.font = Font(name=MEIRYO, sz=12, color=INK)
+    for what, label, url in REFS_ROWS:
+        r += 1
+        c = ws.cell(row=r, column=2, value=what)
+        c.font = Font(name=MEIRYO, sz=10, color=INK)
+        r += 1
+        c = ws.cell(row=r, column=2, value="　" + label)
+        c.hyperlink = url
+        c.font = Font(name=MEIRYO, sz=10, color=doc_refs.LINK_BLUE, underline="single")
 
 
 ROLE_ROWS = []          # own5_data.fill が入れる（ロール, A, B・C, D, E, 検証の名前）
