@@ -51,12 +51,12 @@ SHEETS = ("1.自作サブエージェントを起動する方法", "2.パター�
 LAST_COL = 64                    # 帯を塗る右端の列（図の枠の右端）
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
-FX, FW, FH = 45, 1588, 992
+FX, FW, FH = 45, 1628, 992
 POINT_H = 240                    # ポイントの箱の高さ
-BAR_X, BAR_W = 441, 1180       # 左の列（幅 336）との間を 38pt、コマンドの列の間を 20pt 空ける
-CMDS = [("np", 441, 130, "/gsd-new-project", "案件を始める"), ("discuss", 591, 190, "/gsd-discuss-phase", "決め事を相談"),
-        ("plan", 801, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 1071, 300, "/gsd-execute-phase", "作る"),
-        ("verify", 1391, 230, "/gsd-verify-work", "人が確認する")]
+BAR_X, BAR_W = 441, 1220       # 左の列（幅 336）との間を 38pt、コマンドの列の間を 20pt 空ける
+CMDS = [("np", 441, 170, "/gsd-new-project", "案件を始める"), ("discuss", 631, 190, "/gsd-discuss-phase", "決め事を相談"),
+        ("plan", 841, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 1111, 300, "/gsd-execute-phase", "作る"),
+        ("verify", 1431, 230, "/gsd-verify-work", "人が確認する")]
 ITEM_H, ITEM_GAP, ITEM_TOP = 62, 16, 236
 POINT_FILL, POINT_LINE = ("accent5", 20, 80), ("accent5", 50, None)
 
@@ -142,6 +142,12 @@ def step_setup(fork):
                      *small(*steps)), CONF_OFF]
 
 
+def child_item(parent, name, sub="Skill の道具で fork skill を呼ぶ"):
+    """パターンD の列。GSD 標準のサブエージェントが fork skill を呼び、fork skill が自作サブエージェントを子として起動する。"""
+    return [G(parent, sub, chain=[SK(name + "/SKILL.md", f"agent: {name}"),
+                                  O(name, "fork skill が子として起動する")])]
+
+
 NOTE = "サブエージェントの追加は GSD の設定に定義できるが、実体の agents の md は、ユーザーが自分で .claude/ 配下に置く必要がある。"
 NOTE_C = "追加の定義は GSD の設定に書けるが、実体の agents の md と skill は、ユーザーが自分で .claude/ 配下に置く必要がある。"
 NOTE_D = "この形は GSD の設定を使わない。自作の定義・fork skill・指示は、すべてユーザーが自分で Claude Code の側に置く必要がある。"
@@ -196,13 +202,16 @@ PATTERNS = [
          ),
     dict(key="D", auto_fig=("○ 使える",),
          auto=('○',), title="パターンD（GSD 標準のサブエージェントが、fork skill で自作サブエージェントを子として起動する）",
-         setup=[OF(".claude/agents/own-○○.md", "自作のサブエージェント（子）の定義"),
-                OF(".claude/skills/own-○○/SKILL.md", "fork skill（context: fork・agent: own-○○）"),
-                OF("CLAUDE.md（案件の直下）", "GSD 標準のサブエージェントへの指示:", "「最初に Skill で own-○○ を呼ぶ」",
+         setup=[OF(".claude/agents/own-○○.md", "自作サブエージェント（子）の定義（1 体に 1 つ。図では 5 つ）"),
+                OF(".claude/skills/own-○○/SKILL.md", "fork skill（1 体に 1 つ。context: fork・agent: own-○○）"),
+                OF("CLAUDE.md（案件の直下）", "GSD 標準のサブエージェントへの指示（1 体に 1 行）:",
+                   "「gsd-planner は、最初に Skill で own-plan を呼ぶ」",
                    "（" + CONF_JSON + " の agent_skills でも渡せる）")],
-         cols={"execute": [G("gsd-executor", "Skill の道具で fork skill を呼ぶ",
-                              chain=[SK("own-○○/SKILL.md", "context: fork・agent: own-○○"),
-                                     O("own-○○", "fork skill が子として起動する")])]},
+         cols={"np": child_item("gsd-roadmapper", "own-roadmap"),
+               "discuss": child_item("gsd-advisor-researcher", "own-discuss", "advisor モードの時だけ起動される"),
+               "plan": child_item("gsd-planner", "own-plan"),
+               "execute": child_item("gsd-executor", "own-execute"),
+               "verify": child_item("gsd-debugger", "own-verify", "人が不具合を報告した時に起動される")},
          note=NOTE_D,
          ),
     dict(key="E", auto_fig=("△ 一部だけ使える",),
@@ -215,7 +224,8 @@ PATTERNS = [
          cols={"discuss": [O("own-discuss", "追加: discuss:pre の文")],
                "execute": [G("gsd-executor", "前後に文を入れられない（必ず動く）"),
                            O("own-verify", "追加: 最後の verify:post の文")],
-               "verify": [O("own-debugger", "置き換え: verify:pre の文"), OFF("gsd-debugger", "文で own-debugger に置き換え")]},
+               "verify": [O("own-debugger", "置き換え: verify:pre の文"), OFF("gsd-debugger", "文で own-debugger に置き換え"),
+                          O("own-verify", "追加: verify:post の文（不具合が 0 件の時）")]},
          ),
 ]
 
@@ -256,9 +266,9 @@ POINTS = {
     "D": [
         "① この形は置き換えではない。GSD 標準のサブエージェントは必ず起動され、その中から fork skill を呼んで自作サブエージェントを起動する。",
         "　 自作サブエージェントが作業をしても、GSD 標準のサブエージェントは自分のルールで最後まで動く。",
-        "② 図は /gsd-execute-phase の gsd-executor の例。",
-        "　 /gsd-new-project・/gsd-plan-phase・/gsd-verify-work でも、同じ形で起動できる。",
+        "② 図は、コマンドごとに GSD 標準のサブエージェントを 1 体ずつ描いた例。ほかのサブエージェントでも、同じ形になる。",
         "　 /gsd-discuss-phase の通常のモードは、GSD 標準のサブエージェントが起動されないので、この形は使えない。",
+        "　 advisor モードでは gsd-advisor-researcher が起動されるので、この形を使える。",
         "③ fork skill を呼べるのは、GSD 標準のサブエージェント 36 体のうち、Skill の道具を持つ 22 体だけ。",
         "　 残りの 14 体には、config.json の agent_tools で Skill の道具を追加する必要がある。",
         "④ 指示に従わず、自作サブエージェントを起動しない回がある（gsd-plan-checker は 6 回中 3 回）。",
