@@ -277,7 +277,8 @@ def check(shapes, only_group=None):
         for s in grp:
             if s.is_cxn and s.name == "読む" and s.st in by_id:
                 src = by_id[s.st]
-                if any(k in src.text for k in DOC_WORDS) and "サブエージェント" not in src.text:
+                if (any(k in src.text for k in DOC_WORDS) and "サブエージェント" not in src.text
+                        and not src.name.startswith("サブエージェント")):   # 箱の名前でも見分ける（見出しの行をやめた）
                     add("向き", s, f"読む線が「{src.text[:20]}…」から出ている（読む側から読まれる物へ向ける）")
         frame = next((s for s in grp if s.name == "枠"), None)
         if frame:

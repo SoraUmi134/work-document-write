@@ -28,9 +28,9 @@ from xdraw import Drawing, measure_grid, write_into  # noqa: E402
 v4 = bo.v4
 PART = "xl/drawings/drawing1.xml"
 EMU = 12700
-BOX_H, GHOST_H, TAG_H = 70, 58, 26
-BOX_HS = {"E": 60}
-SKILL_HS = {"E": 40, "3": 96}   # パターン3 は狭い列で役割が 2 行に折り返すので、書類を高くする（下の波線に文が重なった）。E は              # 親の書類を一番下に置くので、fork skill の書類を低くする                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
+BOX_H, GHOST_H, TAG_H = 56, 40, 26
+BOX_HS = {"E": 46}
+SKILL_HS = {"E": 40, "3": 60, "B": 62}   # パターン3 は狭い列で役割が 2 行に折り返すので、書類を高くする（下の波線に文が重なった）。E は              # 親の書類を一番下に置くので、fork skill の書類を低くする                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
 TAG_TOP, BOX_TOP = 49, 83          # メインエージェントの下端からの距離
 LINK_GAP = 26                      # 線でつなぐ物の間
 GAP = 14                      # fork skill と、起動されるサブエージェントの間
@@ -229,7 +229,7 @@ def post(cmd):
     return (cmd + ":post", WORK[cmd] + "の後に挿入")
 
 
-CALL = "Skill の道具で呼ぶ"
+CALL = "メインが skill を実行"      # 前は「Skill の道具で呼ぶ」。何を言っているか分かりにくい（人の指摘）
 BY_FORK = "skill の指示で起動"
 BY_SKILL = ("spawn", "この指示で起動")   # SKILL.md に「own-○○ で実行する」と書いてあるので、自作サブエージェントが起動される
 NOTE_DISCUSS = bo.DISCUSS_TXT["name"]
@@ -240,27 +240,27 @@ def step_slots(fork):
         if not fork:
             return S(tag, O(name, sub, role=role), *more)
         # 起きる順に描く（人の指摘）。メインが skill を実行する → SKILL.md の指示で、自作サブエージェントが起動される
-        return S(tag, SK("gsd-" + name + "/\nSKILL.md", None), O(name, BY_FORK, role=role), *more,
+        return S(tag, SK("gsd-" + name + "/\nSKILL.md", None), O(name, sub, role=role), *more,
                  by="read", call="skill を実行", links={0: BY_SKILL})
 
     return {
-        "np": [S(BODY, G(bo.NP_GSD, "置き換えも追加もできない"))],
-        "discuss": [slot(pre("discuss"), "own-discuss", LIST_SCREENS, "追加で起動される")],
-        "plan": [slot(pre("plan"), "own-researcher", READ_MOCK, "置き換えで起動される",
+        "np": [S(BODY, G(bo.NP_GSD, None))],
+        "discuss": [slot(pre("discuss"), "own-discuss", LIST_SCREENS, "追加で起動")],
+        "plan": [slot(pre("plan"), "own-researcher", READ_MOCK, "置き換えで起動",
                       OFF("gsd-phase-researcher", "config.json でオフ")),
                  S(BODY, G("gsd-planner", "オフにできない"))],
-        "execute": [slot(pre("execute"), "own-execute", EXPORT, "追加で起動される"),
+        "execute": [slot(pre("execute"), "own-execute", EXPORT, "追加で起動"),
                     S(BODY, G("gsd-executor", "オフにできない"))],
-        "verify": [slot(pre("verify"), "own-verify", COMPARE, "追加で起動される"),
+        "verify": [slot(pre("verify"), "own-verify", COMPARE, "追加で起動"),
                    S(BODY, G("gsd-debugger", "不具合の報告で起動"))],
     }
 
 
-def child(parent, name, role, sub="skill を実行して、子を起動する", files=None):
+def child(parent, name, role, sub=None, files=None):
     """親（GSD 標準）が子（自作）を呼ぶ。起きる順に、上から、親 → SKILL.md → 子 → 親が作るファイル。"""
     kw = {} if files is None else {"files": files}
     slot = S(BODY, G(parent, sub, late=True, **kw), SK(name + "/SKILL.md", None),
-             O(name, "親の子として起動", role=role),
+             O(name, None, role=role),
              links={0: ("read", "skill を実行"), 1: BY_SKILL})
     return [slot]
 
@@ -270,17 +270,17 @@ SLOTS = {
     "A": step_slots(False),
     "B": step_slots(True),
     "C": {
-        "np": [S(BODY, G(bo.NP_GSD, "置き換えも追加もできない"))],
+        "np": [S(BODY, G(bo.NP_GSD, None))],
         "discuss": [S(pre("discuss"), O("own-discuss", BY_TEXT, role=LIST_SCREENS))],
-        "plan": [S(BODY, G("gsd-planner", "前後に文を入れられない"))],
-        "execute": [S(BODY, G("gsd-executor", "前後に文を入れられない")),
+        "plan": [S(BODY, G("gsd-planner", None))],
+        "execute": [S(BODY, G("gsd-executor", None)),
                     S(("verify:post", "実装の検証の後に挿入"), O("own-verify", BY_TEXT, role=COMPARE))],
         "verify": [S(("verify:pre", "文で置き換えを指示"), O("own-debugger", "置き換えで起動", role=FIND_GAP),
                      OFF("gsd-debugger", "文で置き換え")),
                    S(("verify:post", "不具合 0 件の時"), O("own-verify", BY_TEXT, role=COMPARE))],
     },
     "D": {
-        "np": [S(BODY, G(bo.NP_GSD, "置き換わらない"))],
+        "np": [S(BODY, G(bo.NP_GSD, None))],
         "discuss": [],
         "plan": [S(BODY, G("gsd-planner", "計画書に agent_hint を書く", nofile=True), DOC("計画書 PLAN.md", "agent_hint: own-executor"))],
         "execute": [S(BODY, O("own-executor", "gsd-executor の代わり", role=BUILD, files=["コード", "SUMMARY.md"]), OFF("gsd-executor", "agent_hint で振り分け")),
@@ -295,13 +295,13 @@ SLOTS = {
         "verify": child("gsd-debugger", "own-verify", COMPARE, "不具合の報告で起動"),
     },
     "3": {
-        "np": [S(BODY, G(bo.NP_GSD, "step を入れられない"))],
+        "np": [S(BODY, G(bo.NP_GSD, None))],
         "discuss": [],
-        "plan": [S(BODY, G("gsd-planner", "そのまま動く")),
-                 S(post("plan"), MS("○○/SKILL.md", "メインが自分で実行", "計画書に全画面があるか確認"), by="read", call=CALL)],
-        "execute": [S(BODY, G("gsd-executor", "そのまま動く")),
-                    S(post("execute"), MS("△△/SKILL.md", "メインが自分で実行", COMPARE), by="read", call=CALL)],
-        "verify": [S(pre("verify"), MS("□□/SKILL.md", "メインが自分で実行", "確認する画面を一覧にする"), by="read", call=CALL),
+        "plan": [S(BODY, G("gsd-planner", None)),
+                 S(post("plan"), MS("○○/SKILL.md", None, "計画書に全画面があるか確認"), by="read", call=CALL)],
+        "execute": [S(BODY, G("gsd-executor", None)),
+                    S(post("execute"), MS("△△/SKILL.md", None, COMPARE), by="read", call=CALL)],
+        "verify": [S(pre("verify"), MS("□□/SKILL.md", None, "確認する画面を一覧にする"), by="read", call=CALL),
                    S(BODY, G("gsd-debugger", "不具合の報告で起動"))],
     },
 }
@@ -471,7 +471,7 @@ def head_size(w):
 def item(d, it, x, y, w, box_h=BOX_H, skill_h=None):
     kind, name, sub = it["kind"], it["name"], it.get("sub")
     if kind == "off":
-        texts = [t for t in (name, role_of(name), sub, "（起動されない）") if t]
+        texts = [t for t in (name, sub) if t]       # 役割と「起動されない」は書かない（✕ と凡例で分かる）
         s = v4.ghost(d, x, y, w, GHOST_H, [[(t, {"size": 8})] for t in texts], name="起動されない物")
         d.cross(x + w - 3, y + 3, size=14, color=("tx1", 50, 50))
         return s, GHOST_H
@@ -479,13 +479,13 @@ def item(d, it, x, y, w, box_h=BOX_H, skill_h=None):
         lines = [[(it["lines"][0], {"bold": True})]] + [[(t, {"color": v4.PURPLE})] for t in it["lines"][1:]]
         return d.shape(x, y, w, 56, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1, text=lines, size=9,
                        font=bo.YU, color=bo.INK, ins=(4, 2, 4, 2), anchor="t", name="計画書"), 56
-    head, fill, line = {"gsd": ("GSD のサブエージェント", bo.GREEN, bo.GREEN_LINE),
-                        "own": ("自作のサブエージェント", bo.BLUE, bo.BLUE_LINE),
-                        "skill": ("skill（作業の指示書）", bo.BLUE, bo.BLUE_LINE),
-                        "mskill": ("独自の skill", bo.BLUE, bo.BLUE_LINE)}[kind]
+    # 箱の上の見出し（「GSD のサブエージェント」など）は書かない。GSD の物か自作の物かは色で、skill は書類の形と
+    # 名前で分かる（記載が増えすぎた。人の指摘）。fork skill にだけ、種類を 1 行添える
+    fill, line = (bo.GREEN, bo.GREEN_LINE) if kind == "gsd" else (bo.BLUE, bo.BLUE_LINE)
     file = kind in ("skill", "mskill")
-    lines = [[(head, {"size": head_size(w), "color": bo.SUB})]]
-    lines += [[(t, {"bold": True, "size": 8.5 if file else 10})] for t in name.split("\n")]
+    lines = [[(t, {"bold": True, "size": 8.5 if file else 10})] for t in name.split("\n")]
+    if kind == "skill":
+        sub = sub or "fork skill"
     role = role_of(name) if kind == "gsd" else it.get("role")
     if role:
         lines.append([(role, {"size": 8, "color": bo.INK})])
@@ -733,6 +733,60 @@ def add_roles(xml, key):
     return xml
 
 
+RED = "FF0000"
+
+
+def tidy_step_json(xml):
+    """パターン1（キーは 3）の capability.json の書類を、パターン2 と同じ書き方にする（人の指摘）。
+
+    説明の行（skills: と steps: の行）を削除し、注目する所（挿入する場所と、実行する skill）を赤字にする。
+    何度実行しても同じ結果になる。"""
+    key = "steps の ref に書く名前の宣言"
+    if key not in xml:
+        return xml
+    i = xml.index(key)
+    a, b = xml.rfind("<xdr:sp ", 0, i), xml.index("</xdr:sp>", i) + len("</xdr:sp>")
+    el = xml[a:b]
+
+    def para(m):
+        text = "".join(re.findall(r"<a:t>(.*?)</a:t>", m.group(0)))
+        if text.startswith(("skills:", "steps:")):
+            return ""
+        g = re.match(r'(\{ "point": ")([^"]+)(", "ref": \{ )("skill": "[^"]+" )(\} \},?)$', text)
+        if not g:
+            return m.group(0)
+        run = re.search(r"<a:r>.*?</a:r>", m.group(0), re.S).group(0)
+
+        def r(t, red):
+            out = re.sub(r"<a:t>.*?</a:t>", "<a:t>" + t + "</a:t>", run)
+            return out.replace('<a:srgbClr val="222222"/>', f'<a:srgbClr val="{RED}"/>') if red else out
+        runs = "".join(r(t, k % 2 == 1) for k, t in enumerate(g.groups()))
+        return m.group(0).replace(run, runs)
+    new = re.sub(r"<a:p>.*?</a:p>", para, el, flags=re.S)
+    new = new.replace('cy="1397000"', 'cy="1016000"', 1)             # 2 行減らした分、書類を低くする
+    print("  パターン1 の capability.json の書類を整理した")
+    return xml[:a] + new + xml[b:]
+
+
+def drop_heads(xml, key):
+    """パターン4・5（キーは 1・2）の箱から、「GSD のサブエージェント」の見出しの行を削除する（色で分かる。人の指摘）。"""
+    m = re.search(r'<xdr:cNvPr id="\d+" name="[^"]*" descr="xdraw:merge' + key + '"', xml)
+    if not m:
+        return xml
+    start = xml.rindex("<xdr:grpSp>", 0, m.start())
+    kids, _ = children(xml, start)
+    count = 0
+    for a, b in reversed(kids):
+        el = xml[a:b]
+        if not info(el)[0].startswith("サブエージェント "):
+            continue
+        new = re.sub(r"<a:p>(?:(?!</a:p>).)*?<a:t>GSD のサブエージェント</a:t>.*?</a:p>", "", el, count=1, flags=re.S)
+        if new != el:
+            xml, count = xml[:a] + new + xml[b:], count + 1
+    print(f"  パターン{key}: 見出しの行を削除した箱 {count} 個")
+    return xml
+
+
 OLD12 = re.compile(r"^(作るファイル |凡例のファイル|書く$|番号$|通番)")
 
 
@@ -843,8 +897,9 @@ def glossary(y0):
         bx = x + 10
         for kind, name, what, weight, files, reads in items:
             w = unit * weight
-            head = "GSD のサブエージェント" if kind == "gsd" else "自分で実行する"
-            lines = [[(head, {"size": 7, "color": bo.SUB})], [(name, {"bold": True, "size": 9})], [(what, {"size": 8})]]
+            lines = [[(name, {"bold": True, "size": 9})], [(what, {"size": 8})]]
+            if kind != "gsd":                           # 緑の箱は凡例で分かるので、見出しは点線の箱にだけ付ける
+                lines.insert(0, [("自分で実行する", {"size": 7, "color": bo.SUB})])
             box = d.shape(bx, box_y, w, box_h, "roundRect", fill=bo.GREEN if kind == "gsd" else "FFFFFF", line=bo.GREEN_LINE,
                           lw=0.75, adj=8000, dash=None if kind == "gsd" else "dash", text=lines, size=9, font=bo.YU,
                           color=bo.INK, ins=(4, 2, 4, 2), name=("サブエージェント " if kind == "gsd" else "メインの作業 ") + name)
@@ -912,8 +967,10 @@ def main(src, dst):
             grown = grown or bool(grow)
             xml, next_id = rework(xml, key, next_id)
         xml = plain_bullets(xml)
+        xml = tidy_step_json(xml)
         for key in ("1", "2"):
             xml = add_roles(xml, key)
+            xml = drop_heads(xml, key)
             xml, next_id = add_files12(xml, key, next_id)
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
             for it in z.infolist():
