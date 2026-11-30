@@ -7,7 +7,8 @@
   既にある物も削除する（文は人が全部読むので、マークは要らない。人の指示）。
 - 参考事例のリンクの文に残っていた前の呼び名（パターン1・2・3）を、今の呼び名（4・5・1）に付け替える。
   renumber_patterns.py は、数式の中の文を付け替えていなかった。
-- 追加済みの Excel には何もしない。
+- 表の下の ※ の注の行は、すべて削除する（人の指示）。
+- 追加済みの Excel には、観点を追加しない（注の削除だけを行う）。
 """
 import re
 import sys
@@ -83,14 +84,50 @@ def sheet(xml, sst):
     return xml[:at] + new_rows(xml) + xml[at:]
 
 
+def note_rows(xml, sst):
+    """表の下の ※ の注の行（と、その続きの行）の番号を返す。注は付けない（人の指示）。"""
+    rows = []
+    for m in re.finditer(r'<row r="(\d+)"[^>]*><c r="C\d+"[^>]*t="s"><v>(\d+)</v></c></row>', xml):
+        text = sst[int(m.group(2))]
+        if text.startswith("※") or (rows and int(m.group(1)) == rows[-1] + 1 and text.startswith("\u3000")):
+            rows.append(int(m.group(1)))
+    return rows
+
+
+def lift(n, gone):
+    """削除した行の分だけ、下の行を上げた後の行の番号。"""
+    return n - sum(1 for g in gone if g < n)
+
+
+def drop_notes(xml, gone):
+    for g in gone:
+        xml = re.sub(rf'<row r="{g}"[^>]*>.*?</row>', "", xml, count=1, flags=re.S)
+
+    def row(m):
+        n = lift(int(m.group(1)), gone)
+        body = re.sub(r'(<c r="[A-Z]+)(\d+)"', lambda c: f'{c.group(1)}{n}"', m.group(0))
+        return re.sub(r'<row r="\d+"', f'<row r="{n}"', body, count=1)
+    xml = re.sub(r'<row r="(\d+)"[^>]*?(?:/>|>.*?</row>)', row, xml, flags=re.S)
+    xml = re.sub(r'<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/>',
+                 lambda m: f'<mergeCell ref="{m.group(1)}{lift(int(m.group(2)), gone)}:{m.group(3)}{lift(int(m.group(4)), gone)}"/>', xml)
+    return re.sub(r'(<dimension ref="[A-Z]+\d+:[A-Z]+)(\d+)"', lambda m: f'{m.group(1)}{lift(int(m.group(2)), gone)}"', xml)
+
+
 def main(src, dst):
     with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
         raw = z.read("xl/sharedStrings.xml").decode("utf-8")
         sst = ["".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S)) for si in re.findall(r"<si>(.*?)</si>", raw, re.S)]
+        page = sheet(z.read(SHEET).decode("utf-8"), sst)
+        gone = note_rows(page, sst)
+        print(f"  ※ の注の行を削除した: {gone}")
         for it in z.infolist():
             data = z.read(it.filename)
             if it.filename == SHEET:
-                data = sheet(data.decode("utf-8"), sst).encode("utf-8")
+                data = drop_notes(page, gone).encode("utf-8")
+            elif it.filename == "xl/calcChain.xml":
+                # 数式のセル（参考事例のリンク。全部シート 2）の場所も、同じだけ上げる。古い場所のままだと Excel が修復を求める
+                data = re.sub(r'(<c r="[A-Z]+)(\d+)"', lambda m: f'{m.group(1)}{lift(int(m.group(2)), gone)}"',
+                              data.decode("utf-8")).encode("utf-8")
             elif it.filename == "xl/sharedStrings.xml":
                 print(f"  ラベルを削除した: {raw.count(LABEL)} か所")
                 text = raw.replace(LABEL, "")
