@@ -50,7 +50,7 @@ EMU_PT = 12700
 MEIRYO = "メイリオ"
 BAND_FILL = "A9D98B"             # 見出しの帯（人の Excel の緑）
 HEAD_FILL = "B4C6E7"             # 表の見出し（人の比較表の青）
-SHEETS = ("1.自作サブエージェントを起動する方法", "2.パターンの比較表", "3.ロールごとの結果")
+SHEETS = ("1.自作サブエージェントを起動する方法", "2.パターンの比較表", "3.ロールごとの結果", "4.autonomousの動き")
 LAST_COL = 64                    # 帯を塗る右端の列（図の枠の右端）
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
@@ -197,12 +197,12 @@ CAN_HEAD = {"○": "○ 自作サブエージェントを起動できる", "△"
 CAN_H = 112
 
 PATTERNS = [
-    dict(key="A", auto_fig=("○ 使える",),
-         auto=('○',), title="パターンA（Capability の step で、plan:pre など GSD が用意した挿入の場所に、自作サブエージェントを起動する）",
+    dict(key="A", auto_fig=("△ 一部だけ使える",),
+         auto=('△',), title="パターンA（Capability の step で、plan:pre など GSD が用意した挿入の場所に、自作サブエージェントを起動する）",
          setup=step_setup(False),
          cols=step_cols(False),
          ),
-    dict(key="B", auto_fig=("△ 使える",),
+    dict(key="B", auto_fig=("△ 一部だけ使える",),
          auto=('△',), title="パターンB（Capability の step が fork skill を呼び、fork skill が自作サブエージェントを起動する）",
          setup=step_setup(True),
          cols=step_cols(True), note=NOTE_C,
@@ -307,33 +307,23 @@ for _p in PATTERNS:
     _p["points"] = POINTS[_p["key"]]
 
 # 図の高さ。左の列（配置するファイル・凡例・/gsd-autonomous の箱）が長いパターンだけ、高くする
-FIG_H = {"A": 1052, "B": 1132}
+FIG_H = {"B": 1010}
 
 
 def fig_h(p: dict) -> int:
     return FIG_H.get(p["key"], FH)
 
 
-AUTO_H = 258                     # /gsd-autonomous の箱の高さ
-# 出どころ: gsd-core/workflows/autonomous.md（3a 相談・3a.5 UI の設計書・3b 計画・3c 実装・3c.5 レビュー・3d 検証の結果）
-AUTO_COMMON = ["/gsd-autonomous は、GSD が人に代わって、フェーズごとに 相談 → 計画 → 実装 → レビュー を進めるコマンド。",
-               "計画は /gsd-plan-phase、実装は /gsd-execute-phase、レビューは /gsd-code-review を、中から呼ぶ。",
-               "相談は自分の中の手順で行う。/gsd-discuss-phase を呼ぶのは、--interactive を付けた時だけ。",
-               "/gsd-verify-work は呼ばない。人の確認が要る時は、/gsd-autonomous の中で人に尋ねる。"]
+AUTO_H = 132                     # /gsd-autonomous の箱の高さ
+NO_DISCUSS_VERIFY = "相談（discuss）と人の確認（verify-work）では、自作サブエージェントは起動されない。"
 AUTO_BODY = {
-    "A": ["計画・実装の 7 か所（plan:pre から verify:post まで）で、自作サブエージェントが起動された。",
-          "/gsd-discuss-phase が呼ばれないので、discuss:pre・post では起動されない。",
-          "/gsd-verify-work も呼ばれないので、verify:pre でも起動されない。"],
-    "B": ["自作サブエージェントが起動される場所は、パターンA と同じ。",
-          "ただし、画面のあるフェーズでは、plan:pre の fork skill が 2 回実行され、自作サブエージェントも 2 回起動された。"],
-    "C": ["自作サブエージェントが起動されたのは、実装の最後の verify:post の文だけ。",
-          "/gsd-discuss-phase が呼ばれないので、discuss:pre・post の文は使われない。",
-          "/gsd-verify-work も呼ばれないので、verify:pre の文も使われない。"],
-    "D": ["呼ばれた /gsd-execute-phase は、人が入力した時と同じに動くので、計画書の agent_hint が効く。",
-          "gsd-executor の代わりに、own-executor が起動された。"],
-    "E": ["呼ばれたコマンドの中で、GSD 標準のサブエージェントが、自作サブエージェントを子として起動する。",
-          "指示を案件の CLAUDE.md で渡した検証では、Skill の道具を持つ 8 体の全部が、子を起動した。"],
+    "A": ["計画と実装では、自作サブエージェントが起動される。", NO_DISCUSS_VERIFY],
+    "B": ["パターンA と同じ。画面のあるフェーズでは、plan:pre の fork skill が 2 回実行される。", NO_DISCUSS_VERIFY],
+    "C": ["起動されるのは、実装の最後の verify:post の文だけ。", NO_DISCUSS_VERIFY],
+    "D": ["実装で、gsd-executor の代わりに own-executor が起動される。"],
+    "E": ["呼ばれたコマンドの中で、GSD 標準のサブエージェントが、自作サブエージェントを子として起動する。"],
 }
+AUTO_SEE = "/gsd-autonomous の動きは、シート 4 に書いた。"
 
 # ---- シート 2 の文 ---------------------------------------------------------------------------
 COMPARE_HEAD = [
@@ -359,9 +349,9 @@ COMPARE_ROWS = [
         ("○", "GSD 標準のサブエージェントが起動されるコマンドの全部（指示を案件の CLAUDE.md で渡した場合）。plan:pre のような処理を挿入できる場所の無いコマンドでも、子を起動した。/gsd-discuss-phase の通常のモードは、GSD 標準のサブエージェントが起動されないので使えない。agent_skills で渡すと、渡らないコマンドがある"),
     ]),
     ("/gsd-autonomous（人に聞かずに自動で進めるコマンド）で使えるか\n\n重要", [
-        ("○", "使える。計画と実装の 7 か所は、単独のコマンドと同じに起動された。discuss:pre・post と verify:pre では起動されない（/gsd-autonomous は、--interactive を付けない限り /gsd-discuss-phase を呼ばず、/gsd-verify-work も呼ばないため）"),
-        ("△", "使える。パターンA と同じ。ただし、画面のあるフェーズでは plan:pre の fork skill が 2 回実行された（/gsd-autonomous 自身が計画の前に呼び、/gsd-plan-phase でもう 1 回呼ぶ）"),
-        ("△", "一部だけ。起動されたのは、実装の最後の verify:post の文だけ。discuss:pre・post と verify:pre の文は使われない（理由はパターンA と同じ）"),
+        ("△", "一部だけ。計画と実装では起動される。相談（discuss:pre・post）と人の確認（verify:pre）では起動されない。/gsd-autonomous が /gsd-discuss-phase と /gsd-verify-work を呼ばないため（シート 4）"),
+        ("△", "一部だけ。パターンA と同じ。さらに、画面のあるフェーズでは plan:pre の fork skill が 2 回実行される"),
+        ("△", "一部だけ。起動されるのは、実装の最後の verify:post の文だけ。相談と人の確認の文は使われない（理由はパターンA と同じ）"),
         ("○", "使える。/gsd-autonomous が呼ぶ /gsd-execute-phase の中で、単独のコマンドと同じに起動された"),
         ("○", "使える。指示を案件の CLAUDE.md で渡すと、Skill の道具を持つ 8 体の全部が子を起動した"),
     ]),
@@ -653,6 +643,127 @@ def sheet3_cells(ws):
     table_border(ws, top, r, 2, 6)
 
 
+# ---- シート 4 の文（/gsd-autonomous の動き。出どころは GSD 1.23.0 の手順書 gsd-core/workflows/autonomous.md） ----
+AUTO_TITLE = "/gsd-autonomous の動き（GSD 1.23.0）"
+AUTO_LEAD = [
+    "/gsd-autonomous は、GSD が人に代わって、残りのフェーズを順に進めるコマンド。フェーズごとに、下の表の 1〜6 を行う。",
+    "計画と実装は、人が入力する時と同じコマンドを呼ぶ。相談と人の確認は、同じ名前のコマンドを呼ばず、/gsd-autonomous の中の手順で行う。",
+    "そのため、/gsd-discuss-phase と /gsd-verify-work の中に挿入した自作サブエージェント（discuss:pre・post、verify:pre）は、起動されない。",
+]
+AUTO_HEAD = ["No", "工程", "/gsd-autonomous で動く物", "人が入力するコマンドと同じか", "自作サブエージェントへの影響（パターンA・B・C）"]
+AUTO_ROWS = [
+    ("相談",
+     "/gsd-autonomous の中の、相談の簡略版の手順（smart discuss）で行う。後から変えられる技術的な事は自動で決め、"
+     "後から変えにくい事と、製品・画面の好みは人に尋ねる。決め事のファイル（CONTEXT.md）が既にあるフェーズでは省略する。",
+     ("✕", "違う。/gsd-discuss-phase は呼ばれない（--interactive を付けた時だけ呼ばれる）"),
+     "discuss:pre・post に置いた自作サブエージェントは、起動されない。"),
+    ("UI の設計書\n（画面のあるフェーズで、UI-SPEC.md が無い時だけ）",
+     "plan:pre に置かれた step のうち、skill を呼ぶ物を呼ぶ。GSD 標準では /gsd-ui-phase。",
+     ("○", "同じ。/gsd-ui-phase が呼ばれる"),
+     "パターンB の plan:pre の fork skill も、ここで 1 回呼ばれる。計画の中でもう 1 回呼ばれるので、合わせて 2 回になる。"),
+    ("計画",
+     "/gsd-plan-phase を呼ぶ。",
+     ("○", "同じ"),
+     "plan:pre・post で起動される。"),
+    ("実装と自動の検証",
+     "/gsd-execute-phase を呼ぶ。実装の最後に、gsd-verifier が自動の検証をする。",
+     ("○", "同じ"),
+     "execute:pre・post、wave:pre・post、verify:post で起動される。"),
+    ("コードレビュー",
+     "/gsd-code-review を呼ぶ。指摘があれば、修正まで続けて行う。",
+     ("○", "同じ"),
+     "影響なし。"),
+    ("検証の結果の確認",
+     "自動の検証の結果で分かれる。\n・合格: 次のフェーズへ進む。\n"
+     "・人の確認が要る: /gsd-autonomous の中で、今確認するか後回しにするかを人に尋ねる。後回しにすると止まり、/gsd-verify-work での再開を案内する。\n"
+     "・不足がある: 人に尋ねてから、/gsd-plan-phase --gaps と /gsd-execute-phase でやり直す。",
+     ("✕", "違う。/gsd-verify-work は呼ばれない"),
+     "verify:pre に置いた自作サブエージェントは、起動されない。"),
+    ("全部のフェーズの後",
+     "/gsd-audit-milestone、/gsd-complete-milestone、/gsd-cleanup を順に呼ぶ。--only N を付けた時は行わない。",
+     ("○", "同じ"),
+     "影響なし。"),
+]
+AUTO_NOTES = [
+    "主なオプション: --from N（N 番目のフェーズから）、--to N（N 番目まで）、--only N（N 番目だけ）、--interactive（相談を /gsd-discuss-phase で行う）。",
+    "実機で確認した範囲: 1〜6（/gsd-autonomous --only 2 を 8 本）。6 の「不足がある」のやり直し、7、--interactive は、手順書の記述で、実機では確認していない。",
+    "公式サイトのガイドは「discuss → plan → execute → verify を順に行う」と書いている。この discuss と verify は工程の名前で、"
+    "/gsd-discuss-phase と /gsd-verify-work を呼ぶという意味ではない（手順書で確認）。",
+]
+SRC = "https://github.com/open-gsd/gsd-core/blob/v1.23.0/"
+AUTO_REFS_TITLE = "参考リンク）公式ドキュメントと手順書"
+AUTO_REFS = [
+    ("[1] 公式サイトのガイド（自動で進める使い方と、--interactive の説明）",
+     "docs.opengsd.net「Running GSD Core Autonomously Without Intervention」", "https://docs.opengsd.net/core/guides/autonomous-mode"),
+    ("[2] 公式サイトのコマンドの説明（オプションの一覧）",
+     "docs.opengsd.net「Workflow Commands」/gsd-autonomous", "https://docs.opengsd.net/core/commands/workflow-commands#/gsd-autonomous"),
+    ("[3] GitHub の docs（オプションの一覧と、自動の相談が人に尋ねる質問の分け方）",
+     "GitHub の docs（gsd-core v1.23.0）COMMANDS.md「/gsd-autonomous」", SRC + "docs/COMMANDS.md#gsd-autonomous"),
+    ("[4] /gsd-autonomous の手順書（この表の出どころ。フェーズごとの手順の全文）",
+     "GitHub（gsd-core v1.23.0）gsd-core/workflows/autonomous.md", SRC + "gsd-core/workflows/autonomous.md"),
+    ("[5] 自動の相談（smart discuss）の手順書",
+     "GitHub（gsd-core v1.23.0）gsd-core/references/autonomous-smart-discuss.md", SRC + "gsd-core/references/autonomous-smart-discuss.md"),
+    ("[6] UI の設計書の手順書（plan:pre の step の skill を呼ぶ所）",
+     "GitHub（gsd-core v1.23.0）gsd-core/references/autonomous-ui-design-contract.md",
+     SRC + "gsd-core/references/autonomous-ui-design-contract.md"),
+]
+
+
+def sheet4_cells(ws):
+    """/gsd-autonomous の動き（セルの表）と、公式ドキュメントへのリンク。"""
+    ws.sheet_view.showGridLines = False
+    ws.sheet_view.zoomScale = 110
+    ws.sheet_properties.tabColor = "FFF2CC"
+    for col, w in {"A": 1.7, "B": 4.5, "C": 24, "D": 62, "E": 34, "F": 50}.items():
+        ws.column_dimensions[col].width = w
+    per_line = {3: 12, 4: 33, 5: 18, 6: 27}          # 列ごとの、メイリオ 10 の全角の字数の目安
+    left = Alignment(wrap_text=True, vertical="center", horizontal="left")
+    r = 2
+    c = ws.cell(row=r, column=2, value=AUTO_TITLE)
+    c.font = Font(name=MEIRYO, sz=14, b=True, color=INK)
+    r += 1
+    for line in AUTO_LEAD:
+        r += 1
+        c = ws.cell(row=r, column=2, value=line)
+        c.font = Font(name=MEIRYO, sz=11, color=INK)
+    r += 2
+    top = r
+    for k, text in enumerate(AUTO_HEAD):
+        head_cell(ws.cell(row=r, column=2 + k), text, 12 if k == 0 else 10)
+    ws.row_dimensions[r].height = 30
+    for n, (name, what, (mark, same), effect) in enumerate(AUTO_ROWS, 1):
+        r += 1
+        c = ws.cell(row=r, column=2, value=n)
+        c.font, c.alignment = Font(name=MEIRYO, sz=12), Alignment(horizontal="center", vertical="center")
+        for col, text, bold in ((3, name, True), (4, what, False), (6, effect, False)):
+            c = ws.cell(row=r, column=col, value=text)
+            c.font, c.alignment = Font(name=MEIRYO, sz=10, b=bold, color=INK), left
+        c = ws.cell(row=r, column=5)
+        c.alignment = left
+        c.value = CellRichText(TextBlock(InlineFont(rFont=MEIRYO, sz=12, b=True, color=MARK_COLOR[mark]), mark + " "),
+                               TextBlock(InlineFont(rFont=MEIRYO, sz=10, color=INK), same))
+        need = max(lines_of(name, per_line[3]), lines_of(what, per_line[4]), lines_of(same, per_line[5]) ,
+                   lines_of(effect, per_line[6]))
+        ws.row_dimensions[r].height = max(36, need * 17 + 12)
+    table_border(ws, top, r, 2, 6)
+    r += 1
+    for line in AUTO_NOTES:
+        r += 1
+        c = ws.cell(row=r, column=2, value=line)
+        c.font = Font(name=MEIRYO, sz=10, color=INK)
+    r += 2
+    c = ws.cell(row=r, column=2, value=AUTO_REFS_TITLE)
+    c.font = Font(name=MEIRYO, sz=12, color=INK)
+    for what, label, url in AUTO_REFS:
+        r += 1
+        c = ws.cell(row=r, column=2, value=what)
+        c.font = Font(name=MEIRYO, sz=10, color=INK)
+        r += 1
+        c = ws.cell(row=r, column=2, value="　" + label)
+        c.hyperlink = url
+        c.font = Font(name=MEIRYO, sz=10, color=doc_refs.LINK_BLUE, underline="single")
+
+
 # =============================================================================================
 #  図（図形）
 # =============================================================================================
@@ -843,7 +954,8 @@ def figure(p, Y0):
     d.shape(FX + 22, ref_top - 14 - AUTO_H, 336, AUTO_H, "roundRect", fill="FFFFFF", line=color, lw=1.5, adj=6000,
             align="l", anchor="t", size=9, font=YU, color=INK, ins=(8, 5, 6, 3), name="autonomous で使えるか",
             text=[[("/gsd-autonomous（自動で進めるコマンド）で使えるか", {"bold": True})],
-                  [(p["auto_fig"][0], {"bold": True, "color": color, "size": 10})]] + AUTO_COMMON + AUTO_BODY[p["key"]])
+                  [(p["auto_fig"][0], {"bold": True, "color": color, "size": 10})]] + AUTO_BODY[p["key"]]
+            + [[(AUTO_SEE, {"color": SUB})]])
     return d
 
 
@@ -855,6 +967,7 @@ def build(theme_src, dst):
     rows, tops = sheet1_cells(ws1)
     sheet2_cells(wb.create_sheet(SHEETS[1]))
     sheet3_cells(wb.create_sheet(SHEETS[2]))
+    sheet4_cells(wb.create_sheet(SHEETS[3]))
     tmp = dst + ".cells.xlsx"
     wb.properties.creator = None  # 作成者の欄に「openpyxl」を出力しない
     wb.save(tmp)
