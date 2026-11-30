@@ -9,6 +9,7 @@
   renumber_patterns.py は、数式の中の文を付け替えていなかった。
 - 表の下の ※ の注の行は、すべて削除する（人の指示）。
 - 追加済みの Excel には、観点を追加しない（注の削除だけを行う）。
+- 資産と管理の面の観点を 3 行（No.11〜13）、No.10 の下に追加する。参考事例から下は、3 行ぶん下げる。
 - パターン1・2・3 を記号で比べられるように、記号を見直す（REGRADE。人の了承済み）。
 """
 import re
@@ -38,6 +39,44 @@ ROWS = [
         ("✕", "親 → skill → 子の 2 段になる。GSD の設定には現れないので、動きを追いにくい。"),
     ]),
 ]
+# 資産と管理の面の観点（人の依頼）。No.10 の下の 13 行目から追加する。
+# パターン5 は、命令をファイルに書けるが skill として扱われない。パターン6 は、依頼の文を capability.json に書く。
+# この差が、No.6（SKILL.md として残るか）では表に出ていなかった
+MORE_FIRST = 13
+MARK2 = "複数の場所で使い回せるか"
+SAME1, SAME2 = "（パターン1 と同じ）", "（パターン2 と同じ）"
+MORE = [
+    ("同じ命令を、" + MARK2, 130, [
+        ("○", "命令は SKILL.md の 1 ファイル。複数の step から、同じ skill を指定できる。"),
+        ("○", "命令は、自作サブエージェントの定義ファイルと SKILL.md。複数の step から、同じ自作サブエージェントを指定できる。"),
+        ("○", SAME2),
+        ("○", "命令は SKILL.md の 1 ファイル。config.json の agent_skills で、複数のサブエージェントに同じ skill を指定できる。"),
+        ("△", "命令はファイルに書けるが、skill として扱われず、ただの文として挿入される。skill に付属するスクリプトや参照ファイルは使えない。"),
+        ("✕", "依頼の文を、capability.json に場所ごとに書く。同じ文を使う場所が増えると、同じ修正を何か所にも行う事になる。"),
+        ("△", "自作サブエージェントの定義は 1 ファイルだが、どの計画書で使うかは、計画書ごとの agent_hint で決まる。"),
+        ("○", "命令は、SKILL.md と自作サブエージェントの定義。複数の GSD 標準のサブエージェントに、同じ skill を渡せる。"),
+    ]),
+    ("GSD を使わない場面でも、そのまま使えるか", 130, [
+        ("○", "SKILL.md は Claude Code の標準の形。GSD を使わない作業や、別の方法論でも、そのまま使える。"),
+        ("○", "自作サブエージェントの定義と SKILL.md は、Claude Code の標準の形。GSD を使わない作業でも、そのまま起動できる。"),
+        ("○", SAME2),
+        ("○", SAME1),
+        ("△", "SKILL.md で書いた物は流用できる。fragments のファイルは GSD の挿入の仕組みが前提で、ほかの場面では、読ませる方法を別に用意する事になる。"),
+        ("✕", "文は GSD のメインエージェント宛ての依頼で、capability.json の中にある。GSD を使わない場面では使えない。"),
+        ("△", "自作サブエージェントの定義は使える。agent_hint は GSD の計画書の欄なので、ほかの場面では使えない。"),
+        ("○", SAME2),
+    ]),
+    ("GSD を通さずに、その命令だけを実行して確認できるか", 130, [
+        ("○", "Claude Code から skill を直接実行して、動きを確認できる。修正のたびに GSD のコマンドを実行せずに済む。"),
+        ("○", "Claude Code から自作サブエージェントを直接起動して、動きを確認できる。"),
+        ("○", SAME2),
+        ("△", "skill の内容は直接実行して確認できる。GSD 標準のサブエージェントが読んだ時の動きは、GSD のコマンドを実行して確認する。"),
+        ("△", "ファイルを Claude Code に読ませれば内容は確認できる。GSD 標準のサブエージェントに挿入された時の動きは、GSD のコマンドを実行して確認する。"),
+        ("✕", "起動されるかどうかがメインエージェント次第なので、GSD のコマンドを実行しないと確認できない。"),
+        ("△", "自作サブエージェントは直接起動して確認できる。agent_hint が計画書に書かれるかは、GSD の計画を実行して確認する。"),
+        ("△", "skill と子のサブエージェントは直接実行できる。親の GSD 標準のサブエージェントからの委任は、GSD のコマンドを実行して確認する。"),
+    ]),
+]
 # 参考事例のリンクの文。前の呼び名 → 今の呼び名（1=agent_skills→4、2=contributions→5、3=step→1）
 CASE = {"パターン1＋2": "パターン4＋5", "パターン2＋3": "パターン1＋5", "パターン1": "パターン4", "パターン2": "パターン5",
         "パターン3": "パターン1"}
@@ -52,15 +91,16 @@ def inline(ref, style, text):
     return f'<c r="{ref}" s="{style}" t="inlineStr"><is><t xml:space="preserve">{esc(text)}</t></is></c>'
 
 
-def new_rows(xml):
+def new_rows(xml, rows=None, first=FIRST, no=10):
     """観点 8 の行（10 行目）のスタイルを使って、追加する観点の行を作る。"""
+    rows = ROWS if rows is None else rows
     base = re.search(r'<row r="10".*?</row>', xml, re.S).group(0)
     style = dict(re.findall(r'<c r="([A-Z]+)10" s="(\d+)"', base))
     out = []
-    for k, (title, height, cells) in enumerate(ROWS):
-        r = FIRST + k
+    for k, (title, height, cells) in enumerate(rows):
+        r = first + k
         row = [f'<row r="{r}" spans="2:13" ht="{height}" customHeight="1">',
-               f'<c r="B{r}" s="{style["B"]}"><v>{10 + k}</v></c>', inline(f"C{r}", style["C"], title)]
+               f'<c r="B{r}" s="{style["B"]}"><v>{no + k}</v></c>', inline(f"C{r}", style["C"], title)]
         for col, (mark, text) in zip(COLS, cells):
             head = "　" * PAD[col] + mark + "\n\n" if mark else ""
             row.append(inline(f"{col}{r}", style[col], head + text))
@@ -103,7 +143,34 @@ def color_marks(xml):
 
     def row(m):
         return re.sub(r'(<c r="[D-M]\d+"[^>]*t="inlineStr">)(<is><t xml:space="preserve">)(.*?)</t></is>(</c>)', cell, m.group(0), flags=re.S)
-    return re.sub(rf'<row r="{FIRST}"[^>]*>.*?</row>', row, xml, count=1, flags=re.S)
+    for r in range(FIRST, MORE_FIRST + len(MORE)):
+        xml = re.sub(rf'<row r="{r}"[^>]*>.*?</row>', row, xml, count=1, flags=re.S)
+    return xml
+
+
+def push(n, first, by):
+    """first 行目から下を by 行ぶん下げた後の、行の番号。"""
+    return n + by if n >= first else n
+
+
+def add_more(xml):
+    """No.10 の下に MORE の行を追加し、その下の行（参考事例）を同じだけ下げる。追加済みなら何もしない。下げた行数を返す。"""
+    if MARK2 in xml:
+        return xml, 0
+    by = len(MORE)
+
+    def row(m):
+        n = push(int(m.group(1)), MORE_FIRST, by)
+        body = re.sub(r'(<c r="[A-Z]+)(\d+)"', lambda c: f'{c.group(1)}{n}"', m.group(0))
+        return re.sub(r'<row r="\d+"', f'<row r="{n}"', body, count=1)
+    xml = re.sub(r'<row r="(\d+)"[^>]*?(?:/>|>.*?</row>)', row, xml, flags=re.S)
+    xml = re.sub(r'<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/>',
+                 lambda m: f'<mergeCell ref="{m.group(1)}{push(int(m.group(2)), MORE_FIRST, by)}:{m.group(3)}{push(int(m.group(4)), MORE_FIRST, by)}"/>', xml)
+    xml = re.sub(r'(<dimension ref="[A-Z]+\d+:[A-Z]+)(\d+)"', lambda m: f'{m.group(1)}{int(m.group(2)) + by}"', xml)
+    below = min(int(r) for r in re.findall(r'<row r="(\d+)"', xml) if int(r) >= MORE_FIRST + by)
+    at = xml.index(f'<row r="{below}"')
+    print(f"  資産と管理の観点を {by} 行追加した")
+    return xml[:at] + new_rows(xml, MORE, MORE_FIRST, 11) + xml[at:], by
 
 
 # 記号の見直し（人の了承済み）。パターン2 と 3 が全部の行で同じ記号になり、表から区別できなかったため。
@@ -172,7 +239,8 @@ def main(src, dst):
     with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
         raw = z.read("xl/sharedStrings.xml").decode("utf-8")
         sst = ["".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S)) for si in re.findall(r"<si>(.*?)</si>", raw, re.S)]
-        page = color_marks(sheet(z.read(SHEET).decode("utf-8"), sst))
+        page, by = add_more(sheet(z.read(SHEET).decode("utf-8"), sst))
+        page = color_marks(page)
         page, raw = regrade(page, raw)
         gone = note_rows(page, sst)
         print(f"  ※ の注の行を削除した: {gone}")
@@ -182,7 +250,7 @@ def main(src, dst):
                 data = drop_notes(page, gone).encode("utf-8")
             elif it.filename == "xl/calcChain.xml":
                 # 数式のセル（参考事例のリンク。全部シート 2）の場所も、同じだけ上げる。古い場所のままだと Excel が修復を求める
-                data = re.sub(r'(<c r="[A-Z]+)(\d+)"', lambda m: f'{m.group(1)}{lift(int(m.group(2)), gone)}"',
+                data = re.sub(r'(<c r="[A-Z]+)(\d+)"', lambda m: f'{m.group(1)}{lift(push(int(m.group(2)), MORE_FIRST, by), gone)}"',
                               data.decode("utf-8")).encode("utf-8")
             elif it.filename == "xl/sharedStrings.xml":
                 print(f"  ラベルを削除した: {raw.count(LABEL)} か所")
