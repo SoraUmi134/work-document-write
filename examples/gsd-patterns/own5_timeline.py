@@ -115,12 +115,48 @@ def papers(d, x, y, w, files, linked, arrow=False):
     return (top + PAPER_H if wide else top + len(files) * (PAPER_H + 4) - 4), made
 
 
+BAND_H, BAND_GAP = 46, 8           # 列の一番下（判定の箱のすぐ上）に置く、そのコマンドの成果物の帯
+BAND_TITLE = "このコマンドでできる主なファイル"
+# 人が置いた吹き出し（config.json の説明）とメモのセルが列の下に重なっている所は、帯を箱のすぐ下に置く
+BAND_UNDER = {("A", "np"), ("B", "np")}
+
+
+def band_top(can_top):
+    return can_top - BAND_GAP - BAND_H
+
+
+def band(d, cx, cw, can_top, files, top=None):
+    """コマンドの列の一番下に、その列でできるファイルを、列の幅いっぱいの紫の書類で並べる。
+
+    箱のすぐ下に置くと、その箱だけが作るように見え、隣の物が何のために動くのかが分からなくなる（人の指摘）。"""
+    if not files:
+        return
+    x, w, y = cx + 8, cw - 16, band_top(can_top) if top is None else top
+    d.shape(x, y, w, BAND_H, "roundRect", fill=None, line=FILE_LINE, lw=0.75, adj=6000, dash="dash", name="作るファイル 枠")
+    d.text(x + 6, y + 2, w - 12, 12, BAND_TITLE, size=8, font=bo.YU, color=FILE_LINE, bold=True, wrap="none",
+           name="作るファイル 見出し")
+    side = (w - 12 - 6 * (len(files) - 1)) / len(files)
+    for j, f in enumerate(files):
+        d.shape(x + 6 + j * (side + 6), y + 17, side, PAPER_H, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
+                text=[[(f, {"bold": True, "size": 8.5})]], size=8.5, font=bo.YU, color=bo.INK, ins=(1, 1, 1, 1),
+                anchor="t", name="作るファイル " + f)
+
+
+def column_files(items):
+    out = []
+    for it in items:
+        for f in files_of(it):
+            if f not in out:
+                out.append(f)
+    return out
+
+
 def legend_file(d, x, y, arrow=False):
     """凡例の下に足す 1 行。紫の矢印（作る）と、紫の書類（作るファイル）。"""
     if arrow:
         d.connector((x, y + 9), (x + 15, y + 9), color=FILE_LINE, lw=1.5, name="凡例のファイルの線")
     d.shape(x + 18, y + 2, 16, 14, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=0.75, name="凡例のファイル")
-    d.text(x + 40, y, 290, 18, "紫の書類 = 箱のすぐ上の物が作るファイル", size=9.5, font=bo.UD, color=bo.INK,
+    d.text(x + 40, y, 290, 18, "紫の書類 = そのコマンドでできる主なファイル（列の下）", size=9.5, font=bo.UD, color=bo.INK,
            name="凡例のファイルの文")
 
 
@@ -256,7 +292,7 @@ def flow_figure(d, x, top, w, FLOW_H, caller, caller_sub):
            name="流れの説明の見出し")
     gap = 30
     bw = (w - 12 - 2 * gap) / 3
-    row, bh = top + 26, 40
+    row, bh = top + 22, 36
 
     def at(k):
         return x + 6 + k * (bw + gap)
@@ -276,7 +312,7 @@ def flow_figure(d, x, top, w, FLOW_H, caller, caller_sub):
     for k, mark in ((0, "①"), (1, "②")):
         d.text(at(k) + bw + gap / 2 - 6, row + bh / 2 - 14, 14, 12, mark, size=8, font=bo.YU, color=bo.INK, wrap="none",
                name="流れの説明の番号")
-    cap_y = row + bh + 8
+    cap_y = row + bh + 6
     cap_h = FLOW_H - (cap_y - top) - 4
     for k, text in ((0, "① skill を実行する"), (1, "「own-○○ で実行する」と書いてある"),
                     (2, "② 起動され、SKILL.md の本文を作業の指示として受け取る")):
@@ -397,9 +433,7 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
             d.connector((prev, 2), (s, 0), color=FILE_LINE, lw=1.5, name="書く")
         shapes.append(s)
         prev, y = s, y + h + GAP
-        files = files_of(it)
-        if files and it.get("late"):                    # 子の結果を元に親が作る書類は、一番下に描く
-            late, files = files, []
+        files = []                                      # 作るファイルは、列の一番下の帯にまとめる（band）
         had_paper = bool(files)
         if files:
             y, ps = papers(d, x, y - GAP, w, files, k in slot["links"])
@@ -436,11 +470,14 @@ def draw(key, geo):
             made.append(ps)
         if cmd in NOTES.get(key, []):
             d.text(cx + 12, bottom + 12, cw - 24, 64, NOTE_DISCUSS, size=9, font=bo.YU, color=bo.SUB, name="列の説明の文")
+        files = column_files([it for slot in slots for it in slot["stack"]])
+        band(d, cx, cw, can_top, files, bottom + 20 if (key, cmd) in BAND_UNDER else None)
         if key in FLOW and FLOW[key][0] == cmd:
             bottom = bottoms[0]                         # 流れの箱は、fork skill の列の下に置く
             _, caller, caller_sub = FLOW[key]
-            top = bottom + 16
-            flow_figure(d, cx + 6, top, cw - 12, min(134, can_top - 12 - top), caller, caller_sub)
+            top = bottom + 10
+            limit = (band_top(can_top) if files else can_top) - 8
+            flow_figure(d, cx + 6, top, cw - 12, min(124, limit - top), caller, caller_sub)
     if "legend" in geo:
         legend_file(d, *geo["legend"])
     return d
@@ -609,14 +646,19 @@ def add_files12(xml, key, next_id):
         for a, b, n2, x2, y2, w2, h2, _ in els:         # 箱から「渡す物」への、前の縦の読む線
             if n2 == "読む" and w2 <= 1 and x <= x2 <= x + w and y2 >= y + h - 1:
                 edits.append((a, b, ""))
-        bottom = papers(d, x, y + h, w, files, bool(give))[0] if files else y + h
+        files = []                                      # 作るファイルは、列の一番下の帯にまとめる
         if give:
-            a, b, top = give[0], give[1], bottom + 20 if files else y + h + 24
+            a, b, top = give[0], give[1], y + h + 24
             el = xml[a:b]
             el = re.sub(r'(<a:off x="-?\d+" y=")(-?\d+)(")', lambda g: g.group(1) + str(round(top * EMU)) + g.group(3), el, count=1)
             edits.append((a, b, el))
             lx = x + w * 0.14 if files else x + w / 2
             v4.line(d, "read", (lx, y + h), (lx, top))
+    can_top = min(e[4] for e in els if e[2].startswith("このコマンドで"))
+    for _, _, name, cx, _, cw, _, _ in els:             # コマンドの列ごとに、成果物の帯
+        if name.startswith("/gsd-"):
+            inside = [dict(kind="gsd", name=e[2][len("サブエージェント "):]) for e in boxes if cx - 1 <= e[3] + e[5] / 2 <= cx + cw + 1]
+            band(d, cx, cw, can_top, column_files(inside))
     inner, used = fragment(d, next_id)
     out, pos = [], start
     for a, b, new in sorted(edits):
