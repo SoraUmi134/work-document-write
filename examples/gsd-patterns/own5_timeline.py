@@ -115,6 +115,30 @@ def papers(d, x, y, w, files, linked, arrow=False):
     return (top + PAPER_H if wide else top + len(files) * (PAPER_H + 4) - 4), made
 
 
+# パターンの中の通番。コマンド・サブエージェント・skill・できるファイルに、左の列から順に ①② と振る（人の指示）。
+# 線の横の (1) (2) はやめ、図形の左上の角に付ける。skill の実行の流れの小さな図だけは、[1] [2] にして区別する
+class Counter:
+    def __init__(self):
+        self.n = 0
+
+    def next(self):
+        self.n += 1
+        return str(self.n)
+
+
+BADGE = 16
+
+
+def badge(d, x, y, mark, inside=False):
+    """図形の左上の角（x, y）に、丸で囲んだ通番を付ける。inside は、書類の中の左に置く時。
+
+    ①② の字は小さくて読めなかったので、丸の図形の中に数字を書く（50 を超えても使える）。"""
+    bx, by = (x + 5, y + 3) if inside else (x - BADGE / 2, y - BADGE / 2)
+    d.shape(bx, by, BADGE, BADGE, "ellipse", fill="FFFFFF", line="404040", lw=0.75,
+            text=[[(mark, {"bold": True, "size": 8.5})]], size=8.5, font=bo.YU, color=bo.INK, ins=(0, 0, 0, 0),
+            wrap="none", name="通番（重なり可）")
+
+
 BAND_GAP = 8                       # 帯と、下の判定の箱の間
 BAND_PAPER_H, BAND_PAPER_GAP = 24, 4
 BAND_TITLE = "このコマンドでできる主なファイル"
@@ -130,7 +154,7 @@ def band_top(can_top, n=1):
     return can_top - BAND_GAP - band_h(n)
 
 
-def band(d, cx, cw, can_top, files, top=None):
+def band(d, cx, cw, can_top, files, top=None, counter=None):
     """コマンドの列の一番下に、その列でできるファイルを、列の幅いっぱいの紫の書類で、縦に積む。
 
     箱のすぐ下に置くと、その箱だけが作るように見え、隣の物が何のために動くのかが分からなくなる。
@@ -146,6 +170,8 @@ def band(d, cx, cw, can_top, files, top=None):
         d.shape(x + 6, y + 17 + j * (BAND_PAPER_H + BAND_PAPER_GAP), w - 12, BAND_PAPER_H, "flowChartDocument",
                 fill=FILE_FILL, line=FILE_LINE, lw=1, text=[[(f, {"bold": True, "size": 9.5})]], size=9.5, font=bo.YU,
                 color=bo.INK, ins=(1, 2, 1, 1), anchor="t", name="作るファイル " + f)
+        if counter:                                     # 書類の上に重ねるので、書類の後に描く
+            badge(d, x + 6, y + 17 + j * (BAND_PAPER_H + BAND_PAPER_GAP), counter.next(), inside=True)
 
 
 def column_files(items):
@@ -288,7 +314,7 @@ FLOW = {
     "B": ("execute", "メインエージェント", "人と話す Claude"),
     "E": ("execute", "親（gsd-○○）", "GSD 標準"),
 }
-FLOW_TITLE = "skill の実行から、起動までの流れ（①→②）"
+FLOW_TITLE = "skill の実行から、起動までの流れ（[1]→[2]）"
 
 
 def flow_figure(d, x, top, w, FLOW_H, caller, caller_sub):
@@ -315,14 +341,14 @@ def flow_figure(d, x, top, w, FLOW_H, caller, caller_sub):
     o = node(2, "own-○○", "自作", bo.BLUE, bo.BLUE_LINE)
     v4.line(d, "read", (a, 3), (doc, 1))
     v4.line(d, "spawn", (doc, 3), (o, 1))
-    for k, mark in ((0, "①"), (1, "②")):
-        d.text(at(k) + bw + gap / 2 - 6, row + bh / 2 - 14, 14, 12, mark, size=8, font=bo.YU, color=bo.INK, wrap="none",
+    for k, mark in ((0, "[1]"), (1, "[2]")):
+        d.text(at(k) + bw + gap / 2 - 7, row + bh / 2 - 14, 16, 12, mark, size=8, font=bo.YU, color=bo.INK, wrap="none",
                name="流れの説明の番号")
     # 説明は、3 つの下に分けず、枠の幅いっぱいの 2 行にする（列の下に成果物の帯を置くので、高さを抑える）
     cap_y = row + bh + 5
     d.text(x + 4, cap_y, w - 8, FLOW_H - (cap_y - top) - 2,
-           ["① skill を実行する。SKILL.md に「own-○○ で実行する」と書いてある",
-            "② own-○○ が起動され、SKILL.md の本文を作業の指示として受け取る"],
+           ["[1] skill を実行する。SKILL.md に「own-○○ で実行」と書いてある",
+            "[2] own-○○ が起動され、SKILL.md の本文を指示として受け取る"],
            size=8, font=bo.YU, color=bo.INK, name="流れの説明の文")
 
 
@@ -337,7 +363,7 @@ WORDING = {
 
 # まとまりから外す図形の名前（起動される物・矢印・番号）
 DROP = re.compile(r"^(サブエージェント |fork skill |独自の skill |起こす矢印|読む$|書く$|番号$|列の説明の文$|起動されない物$|"
-                  r"使わない印$|できない所$|計画書$|起動される場所|流れの説明|線の横の文字|作るファイル |凡例のファイル)")
+                  r"使わない印$|できない所$|計画書$|起動される場所|流れの説明|線の横の文字|作るファイル |凡例のファイル|通番)")
 TOKEN = re.compile(r"<xdr:(grpSp|sp|cxnSp|pic)[ >]|</xdr:(grpSp|sp|cxnSp|pic)>")
 
 
@@ -407,7 +433,7 @@ def side_text(d, x, y, text, width=120):
     d.text(x, y, width, 12, text, size=8, font=bo.YU, color=bo.SUB, wrap="none", name="線の横の文字")
 
 
-def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
+def draw_slot(d, slot, x, w, bar_bottom, counter, box_h=BOX_H, skill_h=None):
     """1 つの場所を描く。上から、札 → 起動される物。一番下の y と、描いた箱を返す。"""
     tag, ax = None, x + w / 2
     if slot["tag"]:
@@ -416,10 +442,9 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
                       text=[[(place, {"bold": True, "size": 9})], [(why, {"size": 7.5, "color": bo.SUB})]],
                       size=9, font=bo.YU, color=bo.INK, ins=(2, 0, 2, 0), name="起動される場所 " + place)
         v4.line(d, slot["by"], (ax, bar_bottom), (tag, 0))
-    v4.number(d, ax + 4, bar_bottom + 4, f"({number})")
     if slot["call"]:
         side_text(d, ax + 5, bar_bottom + 33, slot["call"])
-    y, prev, shapes, had_paper, late, made = bar_bottom + BOX_TOP, None, [], False, None, []
+    y, prev, shapes, had_paper, late, made, marks = bar_bottom + BOX_TOP, None, [], False, None, [], []
     for k, it in enumerate(slot["stack"]):
         link = slot["links"].get(k - 1) if prev is not None else None
         if link:                                        # 上の物が、下の物を起動する・読む
@@ -427,6 +452,8 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
         elif prev is not None and it["kind"] == "doc":
             y += 6
         s, h = item(d, it, x, y, w, box_h, skill_h)
+        if it["kind"] != "off":                         # 起動されない物には、通番を付けない
+            marks.append((x, y, counter.next()))
         if prev is None and tag is None:                # 札の無い物（GSD 標準）は、メインエージェントから箱へ直に引く
             v4.line(d, slot["by"], (ax, bar_bottom), (s, 0))
         if link and had_paper:                          # 書類を右に置いたので、線は左に寄せる
@@ -452,6 +479,8 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
         y, ps = papers(d, x, y - PAPER_GAP, w, late, False)       # 細かい文は添えない（人の指示）
         y += GAP
         made[0] = ps
+    for bx, by, mark in marks:                          # 通番は、箱と線の上に重ねるので、最後に描く
+        badge(d, bx, by, mark)
     return y - GAP, shapes, made
 
 
@@ -459,18 +488,16 @@ def draw(key, geo):
     """まとまりの中の座標で、起動される物を描く。geo は、まとまりから読んだ位置。"""
     d = Drawing(tag="timeline" + key, name="起動される順")
     bar_bottom, can_top = geo["bar_bottom"], geo["can_top"]
-    n = 0
+    counter = Counter()
     for cmd, cx, cw in geo["cols"]:
-        n += 1
-        v4.number(d, geo["num_x"][cmd], geo["num_y"], f"({n})")
+        badge(d, cx, geo["cmd_y"][cmd], counter.next())
         slots = SLOTS[key].get(cmd, [])
         count = len(slots)
         w = min(190, cw - 24) if count <= 1 else (cw - 12 * (count + 1)) / count
         bottom, drawn, made, bottoms = bar_bottom + 40, [], [], []
         for k, slot in enumerate(slots):
             x = cx + (cw - w) / 2 if count == 1 else cx + 12 + k * (w + 12)
-            n += 1
-            b, shapes, ps = draw_slot(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H), SKILL_HS.get(key))
+            b, shapes, ps = draw_slot(d, slot, x, w, bar_bottom, counter, BOX_HS.get(key, BOX_H), SKILL_HS.get(key))
             bottom = max(bottom, b)
             bottoms.append(b)
             drawn.append(shapes)
@@ -478,7 +505,7 @@ def draw(key, geo):
         if cmd in NOTES.get(key, []):
             d.text(cx + 12, bottom + 12, cw - 24, 64, NOTE_DISCUSS, size=9, font=bo.YU, color=bo.SUB, name="列の説明の文")
         files = column_files([it for slot in slots for it in slot["stack"]])
-        band(d, cx, cw, can_top, files, bottom + 16 if (key, cmd) in BAND_UNDER else None)
+        band(d, cx, cw, can_top, files, bottom + 16 if (key, cmd) in BAND_UNDER else None, counter)
         if key in FLOW and FLOW[key][0] == cmd:
             bottom = bottoms[0]                         # 流れの箱は、fork skill の列の下に置く
             _, caller, caller_sub = FLOW[key]
@@ -561,7 +588,7 @@ def rework(xml, key, next_id):
         return xml, next_id
     start = xml.rindex("<xdr:grpSp>", 0, m.start())
     kids, end = children(xml, start)
-    geo = {"cols": [], "num_x": {}}
+    geo = {"cols": [], "cmd_y": {}}
     drop, numbers, recolor, across = [], [], None, []
     names = {"/gsd-new-project": "np", "/gsd-discuss-phase": "discuss", "/gsd-plan-phase": "plan",
              "/gsd-execute-phase": "execute", "/gsd-verify-work": "verify"}
@@ -569,6 +596,7 @@ def rework(xml, key, next_id):
         name, x, y, w, h, text = info(xml[a:b])
         if name in names:
             geo["cols"].append((names[name], x, w))
+            geo["cmd_y"][names[name]] = y
         elif name == "メインエージェント":
             geo["bar_bottom"] = y + h
         elif name.startswith("このコマンドで"):
@@ -586,10 +614,6 @@ def rework(xml, key, next_id):
     geo["cols"].sort(key=lambda c: c[1])
     # 真横の「読む」のうち、左の列への線（人の図）は残す。コマンドの列の中の物（流れの説明の線）は、描き直すので外す
     drop += [t[:4] for t in across if t[4] >= geo["cols"][0][1]]
-    geo["num_y"] = min(y for _, y in numbers)          # コマンドの線の横の番号（上の段）
-    for cmd, cx, cw in geo["cols"]:                     # 番号の横位置は、前の図の位置をそのまま使う
-        xs = [x for x, y in numbers if abs(y - geo["num_y"]) < 1 and cx <= x <= cx + cw]
-        geo["num_x"][cmd] = xs[0] if xs else cx + cw / 2 + 4
     d = draw(key, geo)
     inner, used = fragment(d, next_id)
     out, pos = [], start
@@ -627,7 +651,7 @@ def add_roles(xml, key):
     return xml
 
 
-OLD12 = re.compile(r"^(作るファイル |凡例のファイル|書く$)")
+OLD12 = re.compile(r"^(作るファイル |凡例のファイル|書く$|番号$|通番)")
 
 
 def add_files12(xml, key, next_id):
@@ -640,7 +664,7 @@ def add_files12(xml, key, next_id):
     els = [(a, b) + info(xml[a:b]) for a, b in kids]
     boxes = [e for e in els if e[2].startswith("サブエージェント ")]
     d = Drawing(tag="files" + key, name="作るファイル")
-    edits = []                                          # (開始, 終了, 新しい XML)。空の文字は削除
+    edits, gives = [], {}                               # (開始, 終了, 新しい XML)。空の文字は削除。gives は「渡す物」の上端
     for a, b, name, x, y, w, h, _ in els:
         if OLD12.match(name):
             edits.append((a, b, ""))
@@ -661,11 +685,18 @@ def add_files12(xml, key, next_id):
             edits.append((a, b, el))
             lx = x + w * 0.14 if files else x + w / 2
             v4.line(d, "read", (lx, y + h), (lx, top))
+            gives[(x, y)] = top
     can_top = min(e[4] for e in els if e[2].startswith("このコマンドで"))
-    for _, _, name, cx, _, cw, _, _ in els:             # コマンドの列ごとに、成果物の帯
-        if name.startswith("/gsd-"):
-            inside = [dict(kind="gsd", name=e[2][len("サブエージェント "):]) for e in boxes if cx - 1 <= e[3] + e[5] / 2 <= cx + cw + 1]
-            band(d, cx, cw, can_top, column_files(inside))
+    counter = Counter()
+    for _, _, name, cx, cy, cw, _, _ in sorted((e for e in els if e[2].startswith("/gsd-")), key=lambda e: e[3]):
+        badge(d, cx, cy, counter.next())                # コマンド → サブエージェント → 渡す物 → できるファイル
+        col = sorted((e for e in boxes if cx - 1 <= e[3] + e[5] / 2 <= cx + cw + 1), key=lambda e: e[3])
+        for e in col:
+            badge(d, e[3], e[4], counter.next())
+            if (e[3], e[4]) in gives:
+                badge(d, e[3], gives[(e[3], e[4])], counter.next())
+        inside = [dict(kind="gsd", name=e[2][len("サブエージェント "):]) for e in col]
+        band(d, cx, cw, can_top, column_files(inside), counter=counter)
     inner, used = fragment(d, next_id)
     out, pos = [], start
     for a, b, new in sorted(edits):
