@@ -31,8 +31,9 @@ EMU = 12700
 BOX_H, GHOST_H, TAG_H = 70, 58, 26
 BOX_HS = {"E": 60}
 SKILL_HS = {}              # 親の書類を一番下に置くので、fork skill の書類を低くする                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
-TAG_TOP, BOX_TOP = 49, 80          # メインエージェントの下端からの距離
-LINK_GAP = 28                      # fork skill と、起動されるサブエージェントの間
+TAG_TOP, BOX_TOP = 49, 83          # メインエージェントの下端からの距離
+LINK_GAP = 26                      # 線でつなぐ物の間
+GAP = 14                      # fork skill と、起動されるサブエージェントの間
 
 G, O, OFF = bo.G, bo.O, bo.OFF
 
@@ -82,7 +83,7 @@ GSD_FILES = {
 }
 OWN_FILES = {LIST_SCREENS: ["画面の一覧"], READ_MOCK: ["読み取り結果"], EXPORT: ["モックの画像"], BUILD: ["コード"],
              COMPARE: ["見比べた結果"], FIND_GAP: ["ずれの原因"], "確認する画面を一覧にする": ["確認する画面の一覧"]}
-PAPER_H, PAPER_GAP = 24, 4       # 矢印は引かず、箱のすぐ下に並べる（矢印を増やすと追えなくなる。人の指示）
+PAPER_H, PAPER_GAP = 24, 8       # 矢印は引かず、箱のすぐ下に並べる（矢印を増やすと追えなくなる。人の指示）
 
 
 def files_of(it):
@@ -188,11 +189,13 @@ def step_slots(fork):
     }
 
 
-def child(parent, name, role, made, sub="指示に従い、fork skill を呼ぶ", files=None, note="これを元に、親が作る"):
-    """親（GSD 標準）が子（自作）を呼ぶ。作業するのは子。子の結果の下に、それを元に親が作るファイルを描く。"""
-    slot = S(BODY, G(parent, sub, nofile=True), O(name, "Claude Code が、親の子として起動", role=role, nofile=True))
-    slot["child"] = dict(skill=name, made=made, note=note,
-                         files=files if files is not None else files_of(dict(kind="gsd", name=parent)))
+def child(parent, name, role, made, sub="指示に従い、fork skill を呼ぶ", files=None, note="子の結果を元に、親が作る"):
+    """親（GSD 標準）が子（自作）を呼ぶ。上から、親 → 子 → 子の結果 → fork skill のファイル → 親が作るファイル。"""
+    kw = {} if files is None else {"files": files}
+    slot = S(BODY, G(parent, sub, late=True, **kw), O(name, "Claude Code が、親の子として起動", role=role, files=[made]),
+             SK(name + "/SKILL.md", "context: fork・agent: " + name),
+             links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})
+    slot["note"] = note
     return [slot]
 
 
@@ -219,12 +222,12 @@ SLOTS = {
         "verify": [S(BODY, G("gsd-debugger など", "置き換わらない"))],
     },
     "E": {
-        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS, "画面の一覧\n（親に返す）"),
-        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "調べた結果\n（親に返す）",
+        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS, "画面の一覧（親に返す）"),
+        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "調べた結果（親に返す）",
                          "advisor モードの時だけ起動"),
-        "plan": child("gsd-planner", "own-plan", READ_MOCK, "読み取り結果\n（親に返す）"),
+        "plan": child("gsd-planner", "own-plan", READ_MOCK, "読み取り結果（親に返す）"),
         "execute": child("gsd-executor", "own-execute", BUILD, "コード", files=["SUMMARY.md"], note="報告は、親が書く"),
-        "verify": child("gsd-debugger", "own-verify", COMPARE, "見比べた結果\n（親に返す）", "不具合の報告で起動"),
+        "verify": child("gsd-debugger", "own-verify", COMPARE, "見比べた結果（親に返す）", "不具合の報告で起動"),
     },
     "3": {
         "np": [S(BODY, G(bo.NP_GSD, "step を入れられない"))],
@@ -351,75 +354,39 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
     for k, it in enumerate(slot["stack"]):
         link = slot["links"].get(k - 1) if prev is not None else None
         if link:                                        # 上の物が、下の物を起動する・読む
-            y += 8 if had_paper else LINK_GAP - 8
+            y += 8 if had_paper else LINK_GAP - GAP
         elif prev is not None and it["kind"] == "doc":
-            y += 16
+            y += 6
         s, h = item(d, it, x, y, w, box_h, skill_h)
         if prev is None and tag is None:                # 札の無い物（GSD 標準）は、メインエージェントから箱へ直に引く
             v4.line(d, slot["by"], (ax, bar_bottom), (s, 0))
         if link and had_paper:                          # 書類を右に置いたので、線は左に寄せる
             lx = x + w * 0.14
             v4.line(d, link[0], (lx, prev.site(2)[1]), (lx, y))
-            side_text(d, lx + 5, y - 13, link[1])
+            side_text(d, lx + 5, y - 15, link[1])
         elif link:
             v4.line(d, link[0], (prev, 2), (s, 0))
-            side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 8, link[1])
+            side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 7, link[1])
         elif prev is not None and it["kind"] == "doc":
             d.connector((prev, 2), (s, 0), color=FILE_LINE, lw=1.5, name="書く")
         shapes.append(s)
-        prev, y = s, y + h + 8
+        prev, y = s, y + h + GAP
         files = files_of(it)
-        if files and it.get("late"):                    # 子の結果を受け取ってから作る書類は、一番下に描く
-            late, files = (s, files), []
+        if files and it.get("late"):                    # 子の結果を元に親が作る書類は、一番下に描く
+            late, files = files, []
         had_paper = bool(files)
         if files:
-            y, ps = papers(d, x, y - 8, w, files, k in slot["links"])
-            y += 8
+            y, ps = papers(d, x, y - GAP, w, files, k in slot["links"])
+            y += GAP
             made.append(ps)
         else:
             made.append([])
     if late:
-        parent, files = late
-        y, ps = papers(d, x, y - 12, w, files, False, arrow=False)
-        y += 8
+        d.text(x, y, w, 12, "↓ " + slot["note"], size=8, font=bo.YU, color=bo.SUB, align="ctr", wrap="none", name="線の横の文字")
+        y, ps = papers(d, x, y + 14 - PAPER_GAP, w, late, False)
+        y += GAP
         made[0] = ps
-        rx, (_, sy), (_, py) = x + w + 5, parent.site(3), ps[-1].site(3)   # 親の右から、下の書類の右へ回す線
-        d.connector((parent, 3), (rx, sy), color=FILE_LINE, lw=1.5, tail=False, name="書く")
-        d.connector((rx, sy), (rx, py), color=FILE_LINE, lw=1.5, tail=False, name="書く")
-        d.connector((rx, py), (ps[-1], 3), color=FILE_LINE, lw=1.5, name="書く")
-    return y - 8, shapes, made
-
-
-def draw_child(d, slot, x, w, bar_bottom, number, box_h):
-    """親が子を呼ぶ場所（パターンE）。上から、親 → 子 → 子の結果（右）と fork skill（左）→ 親が作るファイル。"""
-    c, ax = slot["child"], x + w / 2
-    v4.number(d, ax + 4, bar_bottom + 4, f"({number})")
-    y = bar_bottom + BOX_TOP
-    parent, _ = item(d, slot["stack"][0], x, y, w, box_h)
-    v4.line(d, "spawn", (ax, bar_bottom), (parent, 0))
-    y += box_h + LINK_GAP - 8
-    own, _ = item(d, slot["stack"][1], x, y, w, box_h)
-    v4.line(d, "spawn", (parent, 2), (own, 0))
-    side_text(d, ax + 5, y - LINK_GAP + 8, "fork skill を呼ぶ")
-    y += box_h
-    row, row_h = y + 12, 50
-    skill = v4.box(d, x, row, w * 0.46, row_h, [[("fork skill", {"size": 7, "color": bo.SUB})],
-                                                 [(c["skill"] + "/", {"bold": True, "size": 7.5})],
-                                                 [("SKILL.md", {"bold": True, "size": 7.5})]],
-                   fill=bo.BLUE, line=bo.BLUE_LINE, size=8, name="fork skill " + c["skill"], prst="flowChartDocument",
-                   dash="dash", anchor="t")
-    v4.line(d, "read", (skill.site(0)[0], y), (skill, 0))
-    made = c["made"].split("\n")
-    paper = d.shape(x + w * 0.5, y + PAPER_GAP, w * 0.5, row_h + 12 - PAPER_GAP, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
-                    text=[[(made[0], {"bold": True, "size": 8})]] + [[(t, {"size": 7.5})] for t in made[1:]], size=8,
-                    font=bo.YU, color=bo.INK, ins=(1, 1, 1, 1), anchor="t", name="作るファイル " + made[0])
-    bottom, finals = row + row_h, []
-    if c["files"]:                                      # 子の結果を元に、親が作るファイル
-        top = row + row_h + 16
-        bottom, finals = papers(d, x, top - PAPER_GAP, w, c["files"], False, arrow=False)
-        d.text(x, top - 14, w, 12, "↓ " + c["note"], size=8, font=bo.YU, color=bo.SUB, align="ctr", wrap="none",
-               name="線の横の文字")
-    return bottom, [parent, own, skill], [finals, [paper], []]
+    return y - GAP, shapes, made
 
 
 def draw(key, geo):
@@ -437,10 +404,7 @@ def draw(key, geo):
         for k, slot in enumerate(slots):
             x = cx + (cw - w) / 2 if count == 1 else cx + 12 + k * (w + 12)
             n += 1
-            if "child" in slot:
-                b, shapes, ps = draw_child(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H))
-            else:
-                b, shapes, ps = draw_slot(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H), SKILL_HS.get(key))
+            b, shapes, ps = draw_slot(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H), SKILL_HS.get(key))
             bottom = max(bottom, b)
             bottoms.append(b)
             drawn.append(shapes)
@@ -450,9 +414,9 @@ def draw(key, geo):
         if key in FLOW and FLOW[key][0] == cmd:
             bottom = bottoms[0]                         # 流れの箱は、fork skill の列の下に置く
             _, title, lines = FLOW[key]
-            top = bottom + 5
+            top = bottom + 12
             last = drawn[0][-1]
-            box = d.shape(cx + 6, top, cw - 12, can_top - 3 - top, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75,
+            box = d.shape(cx + 6, top, cw - 12, can_top - 10 - top, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75,
                           text=[[(title, {"bold": True, "size": 9})]] + lines, size=8, font=bo.YU, color=bo.INK,
                           align="l", anchor="t", ins=(6, 4, 6, 3), name="流れの説明")
             if bottoms[0] - last.site(2)[1] < 20:       # 間に書類がある時は、つなぐ線を引かない
@@ -470,6 +434,62 @@ def fragment(d, start_id):
     xml = xml[xml.index("<xdr:grpSp>"):xml.rindex("</xdr:grpSp>")]
     inner = xml[xml.index("</xdr:grpSpPr>") + len("</xdr:grpSpPr>"):]
     return inner, d.count + 2 + d._gcount
+
+
+ENLARGE = {"E": (992, 90)}          # (元の枠の高さ, 下へ広げる量 pt)。箱の間を空けて入らなくなった図
+
+
+def enlarge(xml, key):
+    """図の枠を下へ広げ、判定の箱から下の物を同じだけ下げる。広げた EMU（シートの上の量）を返す。済んでいれば 0。"""
+    if key not in ENLARGE:
+        return xml, 0
+    base, delta = ENLARGE[key]
+    m = re.search(r'<xdr:cNvPr id="\d+" name="[^"]*" descr="xdraw:(own5|merge)' + key + '"', xml)
+    start = xml.rindex("<xdr:grpSp>", 0, m.start())
+    kids, end = children(xml, start)
+    els = [(a, b) + info(xml[a:b]) for a, b in kids]
+    frame = next(e for e in els if e[2] == "図の枠")
+    if frame[6] > base + 1:
+        return xml, 0
+    line = min(e[4] for e in els if e[2].startswith("このコマンドで"))
+    out, pos = [], start
+    for a, b, name, x, y, w, h, _ in els:
+        el = xml[a:b]
+        if name in ("図の枠", "コマンドごとの境目"):                   # 高さを増やす
+            el = re.sub(r'(<a:off x="-?\d+" y="-?\d+"/><a:ext cx="\d+" cy=")(\d+)',
+                        lambda g: g.group(1) + str(int(g.group(2)) + delta * EMU), el, count=1)
+        elif y >= line - 1:                                          # 判定の箱から下は、下げる
+            el = re.sub(r'(<a:off x="-?\d+" y=")(-?\d+)', lambda g: g.group(1) + str(int(g.group(2)) + delta * EMU), el, count=1)
+        out.append(xml[pos:a] + el)
+        pos = b
+    body = "".join(out) + xml[pos:end]
+    head = re.search(r'<a:ext cx="\d+" cy="(\d+)"/><a:chOff x="-?\d+" y="-?\d+"/><a:chExt cx="\d+" cy="(\d+)"/>', body)
+    cy, chy = int(head.group(1)), int(head.group(2))
+    grow = round(delta * EMU * cy / chy)
+    new_head = head.group(0).replace(f'cy="{cy}"/><a:chOff', f'cy="{cy + grow}"/><a:chOff').replace(
+        f'cy="{chy}"/>', f'cy="{chy + delta * EMU}"/>')
+    body = body[:head.start()] + new_head + body[head.end():]
+    anchor = xml.rindex("<xdr:to>", 0, start)                        # アンカーの下端を、同じだけ下げる
+    to = re.compile(r"(<xdr:row>)(\d+)(</xdr:row><xdr:rowOff>)(-?\d+)")
+    g = to.search(xml, anchor)
+    total = int(g.group(2)) * ROW_EMU + int(g.group(4)) + grow
+    fixed = xml[:g.start()] + f"{g.group(1)}{total // ROW_EMU}{g.group(3)}{total % ROW_EMU}" + xml[g.end():start]
+    print(f"  パターン{key}: 図を下へ {delta}pt 広げた")
+    return fixed + body + xml[end:], grow
+
+
+ROW_EMU = 254000                    # このシートの行の高さ（20pt）
+TAIL_ROWS = 5                       # 図を広げた時に、図より下のセルを下げる行数
+
+
+def shift_tail(sheet, from_row):
+    """シートの XML で、from_row 以降の行を TAIL_ROWS 行下げる（図を下へ広げた時、下の文字と重ならないように）。"""
+    def row(m):
+        r = int(m.group(2))
+        return m.group(0) if r < from_row else f"{m.group(1)}{r + TAIL_ROWS}{m.group(3)}"
+    sheet = re.sub(r'(<row r=")(\d+)(")', row, sheet)
+    sheet = re.sub(r'(<c r="[A-Z]+)(\d+)(")', row, sheet)
+    return re.sub(r'(<dimension ref="[A-Z]+\d+:[A-Z]+)(\d+)(")', lambda m: f"{m.group(1)}{int(m.group(2)) + TAIL_ROWS}{m.group(3)}", sheet)
 
 
 def rework(xml, key, next_id):
@@ -569,7 +589,7 @@ def add_files12(xml, key, next_id):
                 edits.append((a, b, ""))
         bottom = papers(d, x, y + h, w, files, bool(give))[0] if files else y + h
         if give:
-            a, b, top = give[0], give[1], bottom + 14 if files else y + h + 24
+            a, b, top = give[0], give[1], bottom + 20 if files else y + h + 24
             el = xml[a:b]
             el = re.sub(r'(<a:off x="-?\d+" y=")(-?\d+)(")', lambda g: g.group(1) + str(round(top * EMU)) + g.group(3), el, count=1)
             edits.append((a, b, el))
@@ -621,7 +641,7 @@ def glossary(y0):
     d = Drawing(tag="glossary", name="GSD の標準の流れ")
     total = sum(c[2] for c in FLOW_COLS) + 10 * (len(FLOW_COLS) - 1)
     v4.box(d, bo.FX, y0 + 66, total, 28, ["メインエージェント"], size=12, name="メインエージェント")
-    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 212, 60
+    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 216, 60
     docs, x = {}, bo.FX
     with d.group("コマンドごとの境目"):
         cx = bo.FX
@@ -675,7 +695,10 @@ def main(src, dst):
     with zipfile.ZipFile(src) as z:
         xml = z.read(PART).decode("utf-8")
         next_id = max(int(i) for i in re.findall(r'<xdr:cNvPr id="(\d+)"', xml)) + 1
+        grown = False
         for key in ("A", "B", "C", "D", "E", "3"):
+            xml, grow = enlarge(xml, key)
+            grown = grown or bool(grow)
             xml, next_id = rework(xml, key, next_id)
         for key in ("1", "2"):
             xml = add_roles(xml, key)
@@ -683,6 +706,8 @@ def main(src, dst):
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
             for it in z.infolist():
                 data = xml.encode("utf-8") if it.filename == PART else z.read(it.filename)
+                if grown and it.filename == "xl/worksheets/sheet1.xml":
+                    data = shift_tail(data.decode("utf-8"), 466).encode("utf-8")   # E の図より下の行
                 for old, new in WORDING.get(it.filename, []):
                     count = data.count(old.encode("utf-8"))
                     data = data.replace(old.encode("utf-8"), new.encode("utf-8"))
