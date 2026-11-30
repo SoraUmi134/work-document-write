@@ -650,39 +650,43 @@ AUTO_LEAD = [
     "計画と実装は、人が入力する時と同じコマンドを呼ぶ。相談と人の確認は、同じ名前のコマンドを呼ばず、/gsd-autonomous の中の手順で行う。",
     "そのため、/gsd-discuss-phase と /gsd-verify-work の中に挿入した自作サブエージェント（discuss:pre・post、verify:pre）は、起動されない。",
 ]
-AUTO_HEAD = ["No", "工程", "/gsd-autonomous で動く物", "人が入力するコマンドと同じか", "自作サブエージェントへの影響（パターンA・B・C）"]
-AUTO_ROWS = [
-    ("相談",
-     "/gsd-autonomous の中の、相談の簡略版の手順（smart discuss）で行う。後から変えられる技術的な事は自動で決め、"
-     "後から変えにくい事と、製品・画面の好みは人に尋ねる。決め事のファイル（CONTEXT.md）が既にあるフェーズでは省略する。",
+# 工程は左から右へ進む（図と同じ向き）。列 = 工程、行 = 見る点。工程の名前は、GSD のコマンドの名前（英語）を先に書く
+AUTO_FLOW = "フェーズごとに、左の 1 から右へ順に進む。"
+AUTO_SIDE = ["工程", "対応する、人が入力するコマンド", "/gsd-autonomous で動く物", "人が入力するコマンドと同じか",
+             "自作サブエージェントへの影響（パターンA・B・C）"]
+# （英語の名前, 日本語の名前, 対応するコマンド, 動く物, (印, 同じか), 自作サブエージェントへの影響, 列の幅）
+AUTO_COLS = [
+    ("discuss", "相談", "/gsd-discuss-phase",
+     "/gsd-autonomous の中の、相談の簡略版の手順（smart discuss）で行う。\n後から変えられる技術的な事は自動で決め、"
+     "後から変えにくい事と、製品・画面の好みは人に尋ねる。\n決め事のファイル（CONTEXT.md）が既にあるフェーズでは省略する。",
      ("✕", "違う。/gsd-discuss-phase は呼ばれない（--interactive を付けた時だけ呼ばれる）"),
-     "discuss:pre・post に置いた自作サブエージェントは、起動されない。"),
-    ("UI の設計書\n（画面のあるフェーズで、UI-SPEC.md が無い時だけ）",
+     "discuss:pre・post に置いた自作サブエージェントは、起動されない。", 36),
+    ("ui-phase", "UI の設計書\n（画面のあるフェーズで、UI-SPEC.md が無い時だけ）", "/gsd-ui-phase",
      "plan:pre に置かれた step のうち、skill を呼ぶ物を呼ぶ。GSD 標準では /gsd-ui-phase。",
      ("○", "同じ。/gsd-ui-phase が呼ばれる"),
-     "パターンB の plan:pre の fork skill も、ここで 1 回呼ばれる。計画の中でもう 1 回呼ばれるので、合わせて 2 回になる。"),
-    ("計画",
+     "パターンB の plan:pre の fork skill も、ここで 1 回呼ばれる。計画の中でもう 1 回呼ばれるので、合わせて 2 回になる。", 30),
+    ("plan", "計画", "/gsd-plan-phase",
      "/gsd-plan-phase を呼ぶ。",
      ("○", "同じ"),
-     "plan:pre・post で起動される。"),
-    ("実装と自動の検証",
+     "plan:pre・post で起動される。", 24),
+    ("execute", "実装と自動の検証", "/gsd-execute-phase",
      "/gsd-execute-phase を呼ぶ。実装の最後に、gsd-verifier が自動の検証をする。",
      ("○", "同じ"),
-     "execute:pre・post、wave:pre・post、verify:post で起動される。"),
-    ("コードレビュー",
+     "execute:pre・post、wave:pre・post、verify:post で起動される。", 30),
+    ("code-review", "コードレビュー", "/gsd-code-review",
      "/gsd-code-review を呼ぶ。指摘があれば、修正まで続けて行う。",
      ("○", "同じ"),
-     "影響なし。"),
-    ("検証の結果の確認",
+     "影響なし。", 26),
+    ("verify", "検証の結果の確認", "/gsd-verify-work",
      "自動の検証の結果で分かれる。\n・合格: 次のフェーズへ進む。\n"
      "・人の確認が要る: /gsd-autonomous の中で、今確認するか後回しにするかを人に尋ねる。後回しにすると止まり、/gsd-verify-work での再開を案内する。\n"
      "・不足がある: 人に尋ねてから、/gsd-plan-phase --gaps と /gsd-execute-phase でやり直す。",
      ("✕", "違う。/gsd-verify-work は呼ばれない"),
-     "verify:pre に置いた自作サブエージェントは、起動されない。"),
-    ("全部のフェーズの後",
+     "verify:pre に置いた自作サブエージェントは、起動されない。", 44),
+    ("audit・complete・cleanup", "全部のフェーズの後", "/gsd-audit-milestone\n/gsd-complete-milestone\n/gsd-cleanup",
      "/gsd-audit-milestone、/gsd-complete-milestone、/gsd-cleanup を順に呼ぶ。--only N を付けた時は行わない。",
      ("○", "同じ"),
-     "影響なし。"),
+     "影響なし。", 30),
 ]
 AUTO_NOTES = [
     "主なオプション: --from N（N 番目のフェーズから）、--to N（N 番目まで）、--only N（N 番目だけ）、--interactive（相談を /gsd-discuss-phase で行う）。",
@@ -710,42 +714,55 @@ AUTO_REFS = [
 
 
 def sheet4_cells(ws):
-    """/gsd-autonomous の動き（セルの表）と、公式ドキュメントへのリンク。"""
+    """/gsd-autonomous の動き（セルの表。工程が左から右へ並ぶ）と、公式ドキュメントへのリンク。"""
     ws.sheet_view.showGridLines = False
     ws.sheet_view.zoomScale = 110
     ws.sheet_properties.tabColor = "FFF2CC"
-    for col, w in {"A": 1.7, "B": 4.5, "C": 24, "D": 62, "E": 34, "F": 50}.items():
-        ws.column_dimensions[col].width = w
-    per_line = {3: 12, 4: 33, 5: 18, 6: 27}          # 列ごとの、メイリオ 10 の全角の字数の目安
+    ws.column_dimensions["A"].width = 1.7
+    ws.column_dimensions["B"].width = 20
+    for k, col in enumerate(AUTO_COLS):
+        ws.column_dimensions[get_column_letter(3 + k)].width = col[6]
     left = Alignment(wrap_text=True, vertical="center", horizontal="left")
+    center = Alignment(wrap_text=True, vertical="center", horizontal="center")
     r = 2
     c = ws.cell(row=r, column=2, value=AUTO_TITLE)
     c.font = Font(name=MEIRYO, sz=14, b=True, color=INK)
     r += 1
-    for line in AUTO_LEAD:
+    for line in AUTO_LEAD + [AUTO_FLOW]:
         r += 1
         c = ws.cell(row=r, column=2, value=line)
         c.font = Font(name=MEIRYO, sz=11, color=INK)
     r += 2
     top = r
-    for k, text in enumerate(AUTO_HEAD):
-        head_cell(ws.cell(row=r, column=2 + k), text, 12 if k == 0 else 10)
-    ws.row_dimensions[r].height = 30
-    for n, (name, what, (mark, same), effect) in enumerate(AUTO_ROWS, 1):
-        r += 1
-        c = ws.cell(row=r, column=2, value=n)
-        c.font, c.alignment = Font(name=MEIRYO, sz=12), Alignment(horizontal="center", vertical="center")
-        for col, text, bold in ((3, name, True), (4, what, False), (6, effect, False)):
-            c = ws.cell(row=r, column=col, value=text)
-            c.font, c.alignment = Font(name=MEIRYO, sz=10, b=bold, color=INK), left
-        c = ws.cell(row=r, column=5)
+    for k, text in enumerate(AUTO_SIDE):                      # 左の見出しの列
+        head_cell(ws.cell(row=top + k, column=2), text)
+
+    def chars(k):                                             # その列に入る、メイリオ 10 の全角の字数の目安
+        return max(8, int(AUTO_COLS[k][6] * 0.52))
+
+    heights = [46, 30, 36, 36, 36]
+    for k, (en, ja, cmd, what, (mark, same), effect, _) in enumerate(AUTO_COLS):
+        col = 3 + k
+        c = ws.cell(row=top, column=col)                      # 工程: 番号と英語の名前を太字で、その下に日本語
+        c.fill, c.alignment = PatternFill("solid", fgColor=HEAD_FILL), center
+        c.value = CellRichText(TextBlock(InlineFont(rFont=MEIRYO, sz=11, b=True, color=INK), f"{k + 1}. {en}"),
+                               TextBlock(InlineFont(rFont=MEIRYO, sz=10, color=INK), "\n" + ja))
+        c = ws.cell(row=top + 1, column=col, value=cmd)
+        c.font, c.alignment = Font(name=MEIRYO, sz=10, color=INK), center
+        c = ws.cell(row=top + 2, column=col, value=what)
+        c.font, c.alignment = Font(name=MEIRYO, sz=10, color=INK), left
+        c = ws.cell(row=top + 3, column=col)
         c.alignment = left
         c.value = CellRichText(TextBlock(InlineFont(rFont=MEIRYO, sz=12, b=True, color=MARK_COLOR[mark]), mark + " "),
                                TextBlock(InlineFont(rFont=MEIRYO, sz=10, color=INK), same))
-        need = max(lines_of(name, per_line[3]), lines_of(what, per_line[4]), lines_of(same, per_line[5]) ,
-                   lines_of(effect, per_line[6]))
-        ws.row_dimensions[r].height = max(36, need * 17 + 12)
-    table_border(ws, top, r, 2, 6)
+        c = ws.cell(row=top + 4, column=col, value=effect)
+        c.font, c.alignment = Font(name=MEIRYO, sz=10, color=INK), left
+        for i, text in enumerate((f"{en}\n{ja}", cmd, what, same, effect)):
+            heights[i] = max(heights[i], lines_of(text, chars(k)) * 17 + 12)
+    for i, h in enumerate(heights):
+        ws.row_dimensions[top + i].height = h
+    r = top + len(AUTO_SIDE) - 1
+    table_border(ws, top, r, 2, 2 + len(AUTO_COLS))
     r += 1
     for line in AUTO_NOTES:
         r += 1
