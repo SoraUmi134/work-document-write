@@ -81,8 +81,7 @@ GSD_FILES = {
     "gsd-verifier": ["VERIFICATION.md"],
     "gsd-debugger": ["調査の記録"],
 }
-OWN_FILES = {LIST_SCREENS: ["画面の一覧"], READ_MOCK: ["読み取り結果"], EXPORT: ["モックの画像"], BUILD: ["コード"],
-             COMPARE: ["見比べた結果"], FIND_GAP: ["ずれの原因"], "確認する画面を一覧にする": ["確認する画面の一覧"]}
+# 自作の物には、説明用のファイルを付けない（押さえておくファイルは GSD 標準の物だけ。人の指示）
 PAPER_H, PAPER_GAP = 24, 8       # 矢印は引かず、箱のすぐ下に並べる（矢印を増やすと追えなくなる。人の指示）
 
 
@@ -93,7 +92,7 @@ def files_of(it):
         return it["files"]
     if it["kind"] == "gsd":
         return next((v for k, v in GSD_FILES.items() if it["name"].startswith(k)), [])
-    return OWN_FILES.get(it.get("role"), [])
+    return []
 
 
 def papers(d, x, y, w, files, linked, arrow=False):
@@ -189,10 +188,10 @@ def step_slots(fork):
     }
 
 
-def child(parent, name, role, made, sub="指示に従い、fork skill を呼ぶ", files=None, note="子の結果を元に、親が作る"):
+def child(parent, name, role, sub="指示に従い、fork skill を呼ぶ", files=None, note="子の結果を元に、親が作る"):
     """親（GSD 標準）が子（自作）を呼ぶ。上から、親 → 子 → 子の結果 → fork skill のファイル → 親が作るファイル。"""
     kw = {} if files is None else {"files": files}
-    slot = S(BODY, G(parent, sub, late=True, **kw), O(name, "Claude Code が、親の子として起動", role=role, files=[made]),
+    slot = S(BODY, G(parent, sub, late=True, **kw), O(name, "Claude Code が、親の子として起動", role=role),
              SK(name + "/SKILL.md", "context: fork・agent: " + name),
              links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})
     slot["note"] = note
@@ -217,17 +216,16 @@ SLOTS = {
         "np": [S(BODY, G(bo.NP_GSD, "置き換わらない"))],
         "discuss": [],
         "plan": [S(BODY, G("gsd-planner", "計画書に agent_hint を書く", nofile=True), DOC("計画書 PLAN.md", "agent_hint: own-executor"))],
-        "execute": [S(BODY, O("own-executor", "gsd-executor の代わり", role=BUILD), OFF("gsd-executor", "agent_hint で振り分け")),
+        "execute": [S(BODY, O("own-executor", "gsd-executor の代わり", role=BUILD, files=["コード", "SUMMARY.md"]), OFF("gsd-executor", "agent_hint で振り分け")),
                     S(BODY, G("gsd-verifier", "置き換わらない"))],
         "verify": [S(BODY, G("gsd-debugger など", "置き換わらない"))],
     },
     "E": {
-        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS, "画面の一覧（親に返す）"),
-        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "調べた結果（親に返す）",
-                         "advisor モードの時だけ起動"),
-        "plan": child("gsd-planner", "own-plan", READ_MOCK, "読み取り結果（親に返す）"),
-        "execute": child("gsd-executor", "own-execute", BUILD, "コード", files=["SUMMARY.md"], note="報告は、親が書く"),
-        "verify": child("gsd-debugger", "own-verify", COMPARE, "見比べた結果（親に返す）", "不具合の報告で起動"),
+        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS),
+        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "advisor モードの時だけ起動"),
+        "plan": child("gsd-planner", "own-plan", READ_MOCK),
+        "execute": child("gsd-executor", "own-execute", BUILD),
+        "verify": child("gsd-debugger", "own-verify", COMPARE, "不具合の報告で起動"),
     },
     "3": {
         "np": [S(BODY, G(bo.NP_GSD, "step を入れられない"))],
@@ -334,8 +332,8 @@ def item(d, it, x, y, w, box_h=BOX_H, skill_h=None):
     return v4.box(d, x, y, w, box_h, lines, fill=fill, line=line, size=10, name="サブエージェント " + plain), box_h
 
 
-def side_text(d, x, y, text):
-    d.text(x, y, 120, 12, text, size=8, font=bo.YU, color=bo.SUB, wrap="none", name="線の横の文字")
+def side_text(d, x, y, text, width=120):
+    d.text(x, y, width, 12, text, size=8, font=bo.YU, color=bo.SUB, wrap="none", name="線の横の文字")
 
 
 def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
@@ -366,7 +364,8 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
             side_text(d, lx + 5, y - 15, link[1])
         elif link:
             v4.line(d, link[0], (prev, 2), (s, 0))
-            side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 7, link[1])
+            short = link[1] if w >= 130 else link[1].replace("になる", "")   # 狭い列では、隣の書類に重ならない長さにする
+            side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 7, short, width=min(120, w / 2 + 4))
         elif prev is not None and it["kind"] == "doc":
             d.connector((prev, 2), (s, 0), color=FILE_LINE, lw=1.5, name="書く")
         shapes.append(s)
