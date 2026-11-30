@@ -48,15 +48,15 @@ MEIRYO = "メイリオ"
 BAND_FILL = "A9D98B"             # 見出しの帯（人の Excel の緑）
 HEAD_FILL = "B4C6E7"             # 表の見出し（人の比較表の青）
 SHEETS = ("1.自作サブエージェントを起動する方法", "2.パターンの比較表", "3.ロールごとの結果")
-LAST_COL = 61                    # 帯を塗る右端の列（図の枠の右端）
+LAST_COL = 64                    # 帯を塗る右端の列（図の枠の右端）
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
-FX, FW, FH = 45, 1516, 970
+FX, FW, FH = 45, 1588, 992
 POINT_H = 212                    # ポイントの箱の高さ
-BAR_X, BAR_W = 401, 1148
-CMDS = [("np", 401, 130, "/gsd-new-project", "案件を始める"), ("discuss", 543, 190, "/gsd-discuss-phase", "決め事を相談"),
-        ("plan", 745, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 1007, 300, "/gsd-execute-phase", "作る"),
-        ("verify", 1319, 230, "/gsd-verify-work", "人が確認する")]
+BAR_X, BAR_W = 441, 1180       # 左の列（幅 336）との間を 38pt、コマンドの列の間を 20pt 空ける
+CMDS = [("np", 441, 130, "/gsd-new-project", "案件を始める"), ("discuss", 591, 190, "/gsd-discuss-phase", "決め事を相談"),
+        ("plan", 801, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 1071, 300, "/gsd-execute-phase", "作る"),
+        ("verify", 1391, 230, "/gsd-verify-work", "人が確認する")]
 ITEM_H, ITEM_GAP, ITEM_TOP = 62, 16, 236
 POINT_FILL, POINT_LINE = ("accent5", 20, 80), ("accent5", 50, None)
 
@@ -732,8 +732,8 @@ def file_boxes(d, files, x, top, w):
         fill, line = (GREEN, GREEN_LINE) if kind == "gsd" else (BLUE, BLUE_LINE)
         v4.box(d, x, top, w, fh, [[(path, {"bold": True})]] + lines, fill=fill, line=line, size=9,
                name="配置するファイル " + path, align="l", prst="flowChartDocument", dash="dash", anchor="t")
-        top += fh + 5
-    return top - 5
+        top += fh + 8
+    return top - 8
 
 
 def setup_files(d, files, note, x, y, w):
@@ -745,12 +745,12 @@ def setup_files(d, files, note, x, y, w):
     gsd = [f for f in files if f[0] == "gsd"]
     note_h = 52
     with d.group("ユーザーが自分で置く物"):
-        frame_h = 4 + note_h + 4 + sum(file_h(f[2]) for f in own) + 5 * (len(own) - 1) + 8
+        frame_h = 4 + note_h + 4 + sum(file_h(f[2]) for f in own) + 8 * (len(own) - 1) + 8
         d.shape(x, y, w, frame_h, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75, name="自分で置く物の枠")
         d.text(x + 6, y + 4, w - 12, note_h, note, size=9.5, font=YU, color=INK, bold=True, name="自分で置く物の説明")
         bottom = file_boxes(d, own, x + 8, y + 4 + note_h + 4, w - 16) + 8
     if gsd:
-        bottom = file_boxes(d, gsd, x + 8, bottom + 6, w - 16)
+        bottom = file_boxes(d, gsd, x + 8, bottom + 10, w - 16)
     return bottom - y
 
 
@@ -763,31 +763,31 @@ def figure(p, Y0):
     v4.box(d, BAR_X, Y0 + 144, BAR_W, 41, ["メインエージェント"], size=14, name="メインエージェント")
     with d.group("コマンドごとの境目"):
         for _, cx, _, _, _ in CMDS[1:]:
-            v4.line(d, "boundary", (cx - 6, Y0 + 8), (cx - 6, Y0 + 140), tail=False)
-            v4.line(d, "boundary", (cx - 6, Y0 + 190), (cx - 6, Y0 + FH - POINT_H - 24), tail=False)
+            v4.line(d, "boundary", (cx - 10, Y0 + 8), (cx - 10, Y0 + 140), tail=False)
+            v4.line(d, "boundary", (cx - 10, Y0 + 190), (cx - 10, Y0 + FH - POINT_H - 28), tail=False)
     numbers = iter(range(1, 40))
     for col in CMDS:
         draw_column(d, col, p["cols"].get(col[0], []), Y0, col[0] in p.get("side", ()), numbers)
         mark, why = CAN[p["key"]][col[0]]                # この列のコマンドで、自作を起動できるか
-        d.shape(col[1] + 2, Y0 + FH - POINT_H - 28 - CAN_H, col[2] - 10, CAN_H, "roundRect", fill="FFFFFF", line=MARK_COLOR[mark],
+        d.shape(col[1], Y0 + FH - POINT_H - 32 - CAN_H, col[2], CAN_H, "roundRect", fill="FFFFFF", line=MARK_COLOR[mark],
                 lw=1.25, adj=10000, text=[[(CAN_HEAD[mark], {"bold": True, "color": MARK_COLOR[mark], "size": 10})]]
                 + [t + "。" for t in why.split("。") if t],
                 size=8.5, font=YU, color=INK, ins=(4, 2, 4, 2), name="このコマンドで自作を起動できるか")
 
-    h = setup_files(d, p["setup"], p.get("note", NOTE), FX + 22, Y0 + 132, 306)
-    v4.line(d, "read", (BAR_X, Y0 + 164), (FX + 22 + 306, Y0 + 164))
+    h = setup_files(d, p["setup"], p.get("note", NOTE), FX + 22, Y0 + 132, 336)
+    v4.line(d, "read", (BAR_X, Y0 + 164), (FX + 22 + 336, Y0 + 164))
     kinds = ["cmd", "spawn", "read"] + (["write"] if p["key"] == "A" else []) + ["boundary"]
     legend(d, FX + 22, Y0 + 132 + h + 14, kinds)
 
     text = [[("ポイント）", {"bold": True})]] + p["points"]
-    d.shape(FX + 372, Y0 + FH - POINT_H - 16, FW - 392, POINT_H, "rect", fill=POINT_FILL, line=POINT_LINE, lw=1, text=text, size=11,
+    d.shape(BAR_X, Y0 + FH - POINT_H - 16, BAR_W, POINT_H, "rect", fill=POINT_FILL, line=POINT_LINE, lw=1, text=text, size=11,
             font="Meiryo", color="000000", align="l", anchor="t", ins=(8, 5, 8, 5), name="吹き出し 要点")
     # この方法が公式ドキュメントのどこに書かれているか（凡例の下、ポイントの箱の左）
     ref_top = Y0 + FH - 16 - doc_refs.height(p["key"])
     doc_refs.ref_box(d, FX + 22, ref_top, 336, p["key"])
     # /gsd-autonomous で使えるか（公式ドキュメントの箱の上）
     color = MARK_COLOR[p["auto"][0]]
-    d.shape(FX + 22, ref_top - 10 - AUTO_H, 336, AUTO_H, "roundRect", fill="FFFFFF", line=color, lw=1.5, adj=6000,
+    d.shape(FX + 22, ref_top - 14 - AUTO_H, 336, AUTO_H, "roundRect", fill="FFFFFF", line=color, lw=1.5, adj=6000,
             align="l", anchor="t", size=9, font=YU, color=INK, ins=(8, 5, 6, 3), name="autonomous で使えるか",
             text=[[("/gsd-autonomous（自動で進めるコマンド）で使えるか", {"bold": True})],
                   [(p["auto_fig"][0], {"bold": True, "color": color, "size": 10})]] + AUTO_COMMON + AUTO_BODY[p["key"]])
