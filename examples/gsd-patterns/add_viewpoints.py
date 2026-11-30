@@ -51,7 +51,7 @@ MORE = [
         ("○", "命令は、自作サブエージェントの定義ファイルと SKILL.md。複数の step から、同じ自作サブエージェントを指定できる。"),
         ("○", SAME2),
         ("○", "命令は SKILL.md の 1 ファイル。config.json の agent_skills で、複数のサブエージェントに同じ skill を指定できる。"),
-        ("△", "命令はファイルに書けるが、skill として扱われず、ただの文として挿入される。skill に付属するスクリプトや参照ファイルは使えない。"),
+        ("△", "命令のファイルそのものは使い回せる。ただし skill として扱われないので、skill に付属するスクリプトや参照ファイルは、一緒に使い回せない。"),
         ("✕", "依頼の文を、capability.json に場所ごとに書く。同じ文を使う場所が増えると、同じ修正を何か所にも行う事になる。"),
         ("△", "自作サブエージェントの定義は 1 ファイルだが、どの計画書で使うかは、計画書ごとの agent_hint で決まる。"),
         ("○", "命令は、SKILL.md と自作サブエージェントの定義。複数の GSD 標準のサブエージェントに、同じ skill を渡せる。"),
@@ -66,7 +66,7 @@ MORE = [
         ("△", "自作サブエージェントの定義は使える。agent_hint は GSD の計画書の欄なので、ほかの場面では使えない。"),
         ("○", SAME2),
     ]),
-    ("GSD を通さずに、その命令だけを実行して確認できるか", 130, [
+    ("GSD を通さずに、その命令だけを実行して確認できるか（GSD の中で動く時と同じ動きを、直接実行して確認できれば ○）", 130, [
         ("○", "Claude Code から skill を直接実行して、動きを確認できる。修正のたびに GSD のコマンドを実行せずに済む。"),
         ("○", "Claude Code から自作サブエージェントを直接起動して、動きを確認できる。"),
         ("○", SAME2),
@@ -206,6 +206,20 @@ def regrade(page, shared):
     return page, re.sub(r"<si>.*?</si>", si, shared, flags=re.S)
 
 
+# 前提知識なしのレビュアーの指摘で修正した文（追加済みの Excel にも当てる）。
+# No.11 のパターン5 は、理由が使い回しの話になっていなかった。No.13 は、何を確認できれば ○ かの基準が無かった
+TEXT_FIX = {
+    "命令はファイルに書けるが、skill として扱われず、ただの文として挿入される。skill に付属するスクリプトや参照ファイルは使えない。": "命令のファイルそのものは使い回せる。ただし skill として扱われないので、skill に付属するスクリプトや参照ファイルは、一緒に使い回せない。",
+    "GSD を通さずに、その命令だけを実行して確認できるか</t>": "GSD を通さずに、その命令だけを実行して確認できるか（GSD の中で動く時と同じ動きを、直接実行して確認できれば ○）</t>",
+}
+
+
+def text_fix(xml):
+    for old, new in TEXT_FIX.items():
+        xml = xml.replace(old, new)
+    return xml
+
+
 def note_rows(xml, sst):
     """表の下の ※ の注の行（と、その続きの行）の番号を返す。注は付けない（人の指示）。"""
     rows = []
@@ -240,7 +254,7 @@ def main(src, dst):
         raw = z.read("xl/sharedStrings.xml").decode("utf-8")
         sst = ["".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S)) for si in re.findall(r"<si>(.*?)</si>", raw, re.S)]
         page, by = add_more(sheet(z.read(SHEET).decode("utf-8"), sst))
-        page = color_marks(page)
+        page = text_fix(color_marks(page))
         page, raw = regrade(page, raw)
         gone = note_rows(page, sst)
         print(f"  ※ の注の行を削除した: {gone}")
