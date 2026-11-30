@@ -51,7 +51,7 @@ SHEETS = ("1.自作サブエージェントを起動する方法", "2.パター�
 LAST_COL = 61                    # 帯を塗る右端の列（図の枠の右端）
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
-FX, FW, FH = 45, 1516, 782
+FX, FW, FH = 45, 1516, 798
 BAR_X, BAR_W = 401, 1148
 CMDS = [("np", 401, 130, "/gsd-new-project", "案件を始める"), ("discuss", 543, 190, "/gsd-discuss-phase", "決め事を相談"),
         ("plan", 745, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 1007, 300, "/gsd-execute-phase", "作る"),
@@ -94,7 +94,8 @@ def OF(path, *lines):
 
 CAP_JSON = ".gsd/capabilities/<名前>/capability.json"
 CONF_JSON = ".planning/config.json"
-CONF_OFF = GF(CONF_JSON, "置き換える時だけ、既定のサブエージェントをオフ:", '"research": false（gsd-phase-researcher）')
+CONF_OFF = GF(CONF_JSON, "置き換える所だけ、既定のサブエージェントをオフ:", '"research": false（plan:pre の gsd-phase-researcher）',
+              "追加の所（discuss・execute・verify）は、設定が要らない")
 
 
 def small(*lines):
@@ -119,7 +120,8 @@ def step_cols(fork):
             OFF("gsd-phase-researcher", "config.json でオフにした"), G("gsd-planner", "オフにできない（必ず動く）")],
         "execute": own_item("own-execute", "追加: execute:pre の step", fork) + [
             G("gsd-executor", "オフにできない（必ず動く）")],
-        "verify": own_item("own-verify", "追加: verify:pre の step", fork),
+        "verify": own_item("own-verify", "追加: verify:pre の step", fork) + [
+            G("gsd-debugger など", "不具合があると起動（オフにできない）")],
     }
 
 
@@ -142,10 +144,10 @@ NOTE_D = "この形は GSD の設定を使わない。自作の定義・fork ski
 # コマンドごとに、この方法で自作のサブエージェントを起動できるか（図の各列の下の札。実機の結果）
 ONLY_EXEC = ("✕", "agent_hint が効くのは gsd-executor だけ")
 STEP_CAN = {"np": ("✕", "ループポイントが無い"),
-            "discuss": ("○", "discuss:pre・post（追加の形）"),
+            "discuss": ("○", "discuss:pre・post（追加。既定が無いので、オフの設定は不要）"),
             "plan": ("○", "plan:pre・post（gsd-planner は置き換えられない）"),
             "execute": ("○", "execute:pre・post、wave:pre・post、verify:post（gsd-executor は置き換えられない）"),
-            "verify": ("○", "verify:pre・post")}
+            "verify": ("○", "verify:pre・post（追加。既定をオフにする設定は無い）")}
 CAN = {
     "A": {"np": ONLY_EXEC, "discuss": ONLY_EXEC, "plan": ONLY_EXEC,
           "execute": ("○", "gsd-executor の代わりの 1 体だけ"), "verify": ONLY_EXEC},
