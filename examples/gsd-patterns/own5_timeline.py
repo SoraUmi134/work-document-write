@@ -392,6 +392,76 @@ def info(el):
     return name, x, y, w, h, text
 
 
+GROUP_XFRM = re.compile(r'<a:off x="(-?\d+)" y="(-?\d+)"/><a:ext cx="(\d+)" cy="(\d+)"/>'
+                        r'<a:chOff x="(-?\d+)" y="(-?\d+)"/><a:chExt cx="(\d+)" cy="(\d+)"/>')
+
+
+def left_docs(xml, start, limit_x, to_outer=lambda p: p, skip=None):
+    """左の列にある定義のファイル（config.json・capability.json・自分で置く物）の左上の位置を、上から順に返す。
+
+    書類の形で、コマンドの列より左にある物を、入れ子のまとまりの中も含めて探す（人が名前を変えていても拾う）。凡例は除く。"""
+    out = []
+    kids, _ = children(xml, start)
+    for a, b in kids:
+        el = xml[a:b]
+        name, x, y, w, h, _ = info(el)
+        if a == skip:
+            continue
+        if el.startswith("<xdr:grpSp"):
+            if name == "凡例":
+                continue
+            v = [int(t) for t in GROUP_XFRM.search(el).groups()]
+            out += left_docs(xml, a, limit_x, lambda q, v=v, f=to_outer: f(
+                (v[0] + (q[0] - v[4]) * v[2] / v[6], v[1] + (q[1] - v[5]) * v[3] / v[7])))
+        elif 'prst="flowChartDocument"' in el and w > 150 and not name.startswith(("作るファイル", "通番")):
+            px, py = to_outer((x * EMU, y * EMU))
+            if px / EMU < limit_x:
+                out.append((px / EMU, py / EMU))
+    return sorted(out, key=lambda q: q[1])
+
+
+def all_left_docs(xml, start, limit_x):
+    """left_docs に、人がまとまりを組み直して外へ出した書類も加える（パターンの図と同じ親のまとまりにある物）。
+
+    (x, y, 親の座標) の並びと、親のまとまりの位置を返す。親の座標は、外へ出た書類だけに入る（通番を親の側に描くため。
+    パターンの図の中に描くと、後ろにある人の図形に隠れる）。"""
+    docs = [(x, y, None) for x, y in left_docs(xml, start, limit_x)]
+    anchor = max(xml.rfind(t, 0, start) for t in ("<xdr:twoCellAnchor", "<xdr:oneCellAnchor", "<xdr:absoluteAnchor"))
+    stack = []
+    for m in TOKEN.finditer(xml, anchor, start):
+        if m.group(1) == "grpSp":
+            stack.append(m.start())
+        elif m.group(2) == "grpSp":
+            stack.pop()
+    parent = stack[-1] if stack else None
+    if stack:                                           # 親の座標を、このまとまりの中の座標に直して比べる
+        v = [int(t) for t in GROUP_XFRM.search(xml, start).groups()]
+        for px, py in left_docs(xml, parent, 10 ** 9, skip=start):
+            x = (v[4] + (px * EMU - v[0]) * v[6] / v[2]) / EMU
+            y = (v[5] + (py * EMU - v[1]) * v[7] / v[3]) / EMU
+            if x < limit_x:
+                docs.append((x, y, (px, py)))
+    return sorted(docs, key=lambda q: q[1]), parent
+
+
+def outer_badges(xml, parent, marks, next_id):
+    """親のまとまりの一番上に、外へ出た書類の通番を描く。前に描いた物は外す。"""
+    kids, end = children(xml, parent)
+    out, pos = [], parent
+    for a, b in kids:
+        if info(xml[a:b])[0].startswith("通番"):
+            out.append(xml[pos:a])
+            pos = b
+    out.append(xml[pos:end])
+    inner, used = "", 0
+    if marks:
+        d = Drawing(tag="outer", name="通番")
+        for (px, py), mark in marks:
+            badge(d, px, py, mark)
+        inner, used = fragment(d, next_id)
+    return xml[:parent] + "".join(out) + inner + xml[end:], next_id + used
+
+
 # ---- 描く部品 ------------------------------------------------------------------------------
 def head_size(w):
     return 7 if w < 125 else 8
@@ -489,6 +559,12 @@ def draw(key, geo):
     d = Drawing(tag="timeline" + key, name="起動される順")
     bar_bottom, can_top = geo["bar_bottom"], geo["can_top"]
     counter = Counter()
+    for lx, ly, outer in geo["left"]:                   # 左の列の定義のファイルが先（コマンドを打つ前に置く物）
+        mark = counter.next()
+        if outer is None:
+            badge(d, lx, ly, mark)
+        else:
+            geo["outer_marks"].append((outer, mark))
     for cmd, cx, cw in geo["cols"]:
         badge(d, cx, geo["cmd_y"][cmd], counter.next())
         slots = SLOTS[key].get(cmd, [])
@@ -614,6 +690,8 @@ def rework(xml, key, next_id):
     geo["cols"].sort(key=lambda c: c[1])
     # 真横の「読む」のうち、左の列への線（人の図）は残す。コマンドの列の中の物（流れの説明の線）は、描き直すので外す
     drop += [t[:4] for t in across if t[4] >= geo["cols"][0][1]]
+    geo["left"], parent = all_left_docs(xml, start, geo["cols"][0][1])
+    geo["outer_marks"] = []
     d = draw(key, geo)
     inner, used = fragment(d, next_id)
     out, pos = [], start
@@ -622,7 +700,10 @@ def rework(xml, key, next_id):
         pos = b
     out.append(xml[pos:end])
     print(f"  パターン{key}: 外した図形 {len(drop)} 個、描いた図形 {d.count} 個")
-    return xml[:start] + "".join(out) + inner + xml[end:], next_id + used
+    xml, next_id = xml[:start] + "".join(out) + inner + xml[end:], next_id + used
+    if parent is not None:
+        xml, next_id = outer_badges(xml, parent, geo["outer_marks"], next_id)
+    return xml, next_id
 
 
 def add_roles(xml, key):
@@ -688,6 +769,8 @@ def add_files12(xml, key, next_id):
             gives[(x, y)] = top
     can_top = min(e[4] for e in els if e[2].startswith("このコマンドで"))
     counter = Counter()
+    for lx, ly, _ in all_left_docs(xml, start, min(e[3] for e in els if e[2].startswith("/gsd-")))[0]:
+        badge(d, lx, ly, counter.next())                # 左の列の定義のファイルが先
     for _, _, name, cx, cy, cw, _, _ in sorted((e for e in els if e[2].startswith("/gsd-")), key=lambda e: e[3]):
         badge(d, cx, cy, counter.next())                # コマンド → サブエージェント → 渡す物 → できるファイル
         col = sorted((e for e in boxes if cx - 1 <= e[3] + e[5] / 2 <= cx + cw + 1), key=lambda e: e[3])
