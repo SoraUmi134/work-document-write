@@ -82,7 +82,7 @@ GSD_FILES = {
 }
 OWN_FILES = {LIST_SCREENS: ["画面の一覧"], READ_MOCK: ["読み取り結果"], EXPORT: ["モックの画像"], BUILD: ["コード"],
              COMPARE: ["見比べた結果"], FIND_GAP: ["ずれの原因"], "確認する画面を一覧にする": ["確認する画面の一覧"]}
-PAPER_H, PAPER_GAP = 24, 12
+PAPER_H, PAPER_GAP = 24, 4       # 矢印は引かず、箱のすぐ下に並べる（矢印を増やすと追えなくなる。人の指示）
 
 
 def files_of(it):
@@ -95,7 +95,7 @@ def files_of(it):
     return OWN_FILES.get(it.get("role"), [])
 
 
-def papers(d, x, y, w, files, linked, arrow=True):
+def papers(d, x, y, w, files, linked, arrow=False):
     """箱の下（y は箱の下端）に、作るファイルを 1 つずつ紫の書類で描く。下端の y を返す。
 
     linked は、箱の下に次の物への線がある時。線を左に寄せるので、書類は右に寄せる。描いた書類も返す。"""
@@ -115,12 +115,12 @@ def papers(d, x, y, w, files, linked, arrow=True):
     return (top + PAPER_H if wide else top + len(files) * (PAPER_H + 4) - 4), made
 
 
-def legend_file(d, x, y, arrow=True):
+def legend_file(d, x, y, arrow=False):
     """凡例の下に足す 1 行。紫の矢印（作る）と、紫の書類（作るファイル）。"""
     if arrow:
         d.connector((x, y + 9), (x + 15, y + 9), color=FILE_LINE, lw=1.5, name="凡例のファイルの線")
     d.shape(x + 18, y + 2, 16, 14, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=0.75, name="凡例のファイル")
-    d.text(x + 40, y, 290, 18, "紫の矢印と書類 = 作るファイル", size=9.5, font=bo.UD, color=bo.INK,
+    d.text(x + 40, y, 290, 18, "紫の書類 = 箱のすぐ上の物が作るファイル", size=9.5, font=bo.UD, color=bo.INK,
            name="凡例のファイルの文")
 
 
@@ -410,17 +410,14 @@ def draw_child(d, slot, x, w, bar_bottom, number, box_h):
                    dash="dash", anchor="t")
     v4.line(d, "read", (skill.site(0)[0], y), (skill, 0))
     made = c["made"].split("\n")
-    paper = d.shape(x + w * 0.5, row, w * 0.5, row_h, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
+    paper = d.shape(x + w * 0.5, y + PAPER_GAP, w * 0.5, row_h + 12 - PAPER_GAP, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
                     text=[[(made[0], {"bold": True, "size": 8})]] + [[(t, {"size": 7.5})] for t in made[1:]], size=8,
                     font=bo.YU, color=bo.INK, ins=(1, 1, 1, 1), anchor="t", name="作るファイル " + made[0])
-    d.connector((paper.site(0)[0], y), (paper, 0), color=FILE_LINE, lw=1.5, name="書く")
     bottom, finals = row + row_h, []
     if c["files"]:                                      # 子の結果を元に、親が作るファイル
         top = row + row_h + 16
         bottom, finals = papers(d, x, top - PAPER_GAP, w, c["files"], False, arrow=False)
-        lx = x + w * 0.9
-        d.connector((lx, row + row_h), (lx, top), color=FILE_LINE, lw=1.5, name="書く")
-        d.text(x, top - 15, w * 0.87, 12, c["note"], size=8, font=bo.YU, color=bo.SUB, align="r", wrap="none",
+        d.text(x, top - 14, w, 12, "↓ " + c["note"], size=8, font=bo.YU, color=bo.SUB, align="ctr", wrap="none",
                name="線の横の文字")
     return bottom, [parent, own, skill], [finals, [paper], []]
 
@@ -448,11 +445,6 @@ def draw(key, geo):
             bottoms.append(b)
             drawn.append(shapes)
             made.append(ps)
-        for k in range(1, len(slots)):                  # 隣の物が作ったファイルを読む（何のために起動するかを示す）
-            a, b = slots[k - 1]["stack"][0], slots[k]["stack"][0]
-            if made[k - 1][0] and (a["kind"] == "gsd") != (b["kind"] == "gsd"):
-                reader = drawn[k][0]
-                v4.line(d, "read", (reader.site(1)[0] + 6, reader.site(2)[1]), (made[k - 1][0][0], 3))
         if cmd in NOTES.get(key, []):
             d.text(cx + 12, bottom + 12, cw - 24, 64, NOTE_DISCUSS, size=9, font=bo.YU, color=bo.SUB, name="列の説明の文")
         if key in FLOW and FLOW[key][0] == cmd:
@@ -468,7 +460,7 @@ def draw(key, geo):
                 v4.line(d, "read", (lx, top), (lx, last.site(2)[1]), tail=False)
             del box
     if "legend" in geo:
-        legend_file(d, *geo["legend"], arrow=not geo["legend_has_line"])
+        legend_file(d, *geo["legend"])
     return d
 
 
@@ -505,7 +497,7 @@ def rework(xml, key, next_id):
             recolor = (a, b, new)
         elif name == "番号":
             numbers.append((x, y))
-        if DROP.match(name) and not (name == "読む" and w > 1):   # 横向きの「読む」は、左の列への線なので残す
+        if DROP.match(name) and not (name == "読む" and w > 1 and h <= 1):   # 真横の「読む」は、左の列への線なので残す
             drop.append((a, b, name, text))
     geo["cols"].sort(key=lambda c: c[1])
     geo["num_y"] = min(y for _, y in numbers)          # コマンドの線の横の番号（上の段）
@@ -615,7 +607,6 @@ FLOW_COLS = [
         ("gsd", "gsd-debugger", "不具合の原因を調べる（報告があった時だけ）", 1, [("調査の記録", "不具合の原因を\n調べたメモ")], ["UAT.md"])]),
 ]
 FLOW_LEGEND = [("cmd", "人のコマンドで、メインエージェントが動く"), ("spawn", "サブエージェントを起動する（呼び出す）"),
-               ("file", "ファイルを作る・更新する（矢印の先がファイル）"), ("read", "読む（矢印の先のファイルを読む）"),
                ("boundary", "コマンドごとの境目（その上のコマンドで動く範囲）")]
 
 
@@ -630,7 +621,7 @@ def glossary(y0):
     d = Drawing(tag="glossary", name="GSD の標準の流れ")
     total = sum(c[2] for c in FLOW_COLS) + 10 * (len(FLOW_COLS) - 1)
     v4.box(d, bo.FX, y0 + 66, total, 28, ["メインエージェント"], size=12, name="メインエージェント")
-    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 236, 60
+    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 212, 60
     docs, x = {}, bo.FX
     with d.group("コマンドごとの境目"):
         cx = bo.FX
@@ -653,16 +644,12 @@ def glossary(y0):
                           color=bo.INK, ins=(4, 2, 4, 2), name=("サブエージェント " if kind == "gsd" else "メインの作業 ") + name)
             if kind == "gsd":
                 v4.line(d, "spawn", (box.site(0)[0], bar_bottom), (box, 0))
-            for r in reads:                             # 読む側から、読まれるファイルへ
-                v4.line(d, "read", (bx + 6, box_y + box_h), (docs[r], 3))   # 自分の書類を横切らないよう、箱の左下から
             pw = (w - 28 - 10 * (len(files) - 1)) / len(files) if files else 0
             for j, (f, about) in enumerate(files):      # ファイルは 1 つずつ、別の図形にする
                 px = bx + 14 + j * (pw + 10)
                 paper = d.shape(px, doc_y, pw, doc_h, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
                                 text=[[(f, {"bold": True, "size": 9})]] + [[(t, {"size": 8})] for t in about.split("\n")], size=9, font=bo.YU,
                                 color=bo.INK, ins=(2, 2, 2, 2), anchor="t", name="作るファイル " + f)
-                start = (box, 2) if len(files) == 1 else (paper.site(0)[0], box_y + box_h)
-                flow_line(d, "file", start, (paper, 0))
                 docs[f] = paper
             bx += w + 10
         x += cw + 10
@@ -675,7 +662,7 @@ def glossary(y0):
             d.text(bo.FX + 40, yy, 330, 18, text, size=9.5, font=bo.UD, color=bo.INK, name="凡例の文")
         rows = [("roundRect", bo.GREEN, bo.GREEN_LINE, None, "緑の箱 = GSD のサブエージェント"),
                 ("roundRect", "FFFFFF", bo.GREEN_LINE, "dash", "点線の箱 = メインエージェントが自分で実行する作業"),
-                ("flowChartDocument", FILE_FILL, FILE_LINE, None, "紫の書類の形 = 作られるファイル（名前と、書かれる内容）")]
+                ("flowChartDocument", FILE_FILL, FILE_LINE, None, "紫の書類の形 = すぐ上の物が作るファイル（名前と、書かれる内容）")]
         for k, (prst, fill, line, dash, text) in enumerate(rows):
             yy = ly + 22 + 19 * (len(FLOW_LEGEND) + k)
             d.shape(bo.FX, yy + 2, 34, 14, prst, fill=fill, line=line, lw=0.75, dash=dash,
