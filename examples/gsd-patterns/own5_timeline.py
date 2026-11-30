@@ -30,7 +30,7 @@ PART = "xl/drawings/drawing1.xml"
 EMU = 12700
 BOX_H, GHOST_H, TAG_H = 70, 58, 26
 BOX_HS = {"E": 60}
-SKILL_HS = {}              # 親の書類を一番下に置くので、fork skill の書類を低くする                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
+SKILL_HS = {"E": 40}              # 親の書類を一番下に置くので、fork skill の書類を低くする                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
 TAG_TOP, BOX_TOP = 49, 83          # メインエージェントの下端からの距離
 LINK_GAP = 26                      # 線でつなぐ物の間
 GAP = 14                      # fork skill と、起動されるサブエージェントの間
@@ -162,7 +162,7 @@ def post(cmd):
 
 
 CALL = "Skill の道具で呼ぶ"
-PROMPT = ("read", "本文が依頼文になる")          # 起動された自作サブエージェントが、SKILL.md の本文を依頼文として受け取る
+PROMPT = ("read", "作業の指示書")          # 起動された自作サブエージェントが、SKILL.md の本文を依頼文として受け取る
 BY_FORK = "Claude Code が起動"
 NOTE_DISCUSS = bo.DISCUSS_TXT["name"]
 
@@ -172,8 +172,8 @@ def step_slots(fork):
         if not fork:
             return S(tag, O(name, sub, role=role), *more)
         # fork skill が起動するように描かない（人の指摘）。メインが skill を呼ぶと、Claude Code が自作を起動する
-        return S(tag, O(name, BY_FORK, role=role), SK("gsd-" + name + "/\nSKILL.md", "step が呼ぶ fork skill"), *more,
-                 call="fork skill を呼ぶ", links={0: PROMPT})
+        return S(tag, O(name, BY_FORK, role=role), SK("gsd-" + name + "/\nSKILL.md", None), *more,
+                 call="skill 経由で起動", links={0: PROMPT})
 
     return {
         "np": [S(BODY, G(bo.NP_GSD, "置き換えも追加もできない"))],
@@ -188,13 +188,12 @@ def step_slots(fork):
     }
 
 
-def child(parent, name, role, sub="指示に従い、fork skill を呼ぶ", files=None, note="子の結果を元に、親が作る"):
+def child(parent, name, role, sub="skill 経由で、子を起動する", files=None):
     """親（GSD 標準）が子（自作）を呼ぶ。上から、親 → 子 → 子の結果 → fork skill のファイル → 親が作るファイル。"""
     kw = {} if files is None else {"files": files}
     slot = S(BODY, G(parent, sub, late=True, **kw), O(name, "Claude Code が、親の子として起動", role=role),
-             SK(name + "/SKILL.md", "context: fork・agent: " + name),
-             links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})
-    slot["note"] = note
+             SK(name + "/SKILL.md", None),
+             links={0: ("spawn", "skill 経由で起動"), 1: PROMPT})
     return [slot]
 
 
@@ -242,18 +241,47 @@ SLOTS = {
 NOTES = {"A": ["discuss"], "B": ["discuss"], "C": ["discuss"], "D": ["discuss"], "3": ["discuss"]}
 
 # fork skill で自作サブエージェントが起動される流れ（列の空いた所に置く。線で fork skill の列につなぐ）
+# skill 経由で自作サブエージェントが起動される流れ（小さな図）。(置く列, 呼ぶ側の名前, 呼ぶ側の説明)
 FLOW = {
-    "B": ("execute", "fork skill で、自作サブエージェントが起動される流れ", [
-        "1. メインエージェントが、step の指示に従い、Skill の道具で gsd-own-○○ を呼ぶ。",
-        "2. Claude Code が、SKILL.md の context: fork と agent: own-○○ を読み、own-○○ を起動する。",
-        "3. SKILL.md の本文が、own-○○ への依頼文になる。結果は、メインエージェントに返る。",
-        "fork skill はファイルで、サブエージェントを起動しない。起動するのは Claude Code。"]),
-    "E": ("execute", "fork skill で、自作サブエージェントが起動される流れ", [
-        "1. 親（GSD 標準のサブエージェント）が、Skill の道具で own-○○ を呼ぶ。",
-        "2. Claude Code が、own-○○ を親の子として起動する。SKILL.md の本文が依頼文になる。",
-        "3. 作業するのは子。子は、結果を親に返す。",
-        "4. 親は、子の結果を元に、自分のファイルを作る。"]),
+    "B": ("execute", "メインエージェント", "人と話す Claude"),
+    "E": ("execute", "親（gsd-○○）", "GSD 標準"),
 }
+FLOW_TITLE = "「skill 経由で起動」の流れ（①→②→③）"
+
+
+def flow_figure(d, x, top, w, FLOW_H, caller, caller_sub):
+    """呼ぶ側 → Claude Code → 自作サブエージェント。SKILL.md は、Claude Code が読む指示書として下に置く。"""
+    d.shape(x, top, w, FLOW_H, "rect", fill=None, line="7F7F7F", lw=0.75, name="流れの説明の枠")
+    d.text(x + 6, top + 3, w - 12, 13, FLOW_TITLE, size=8.5, font=bo.YU, color=bo.INK, bold=True, wrap="none",
+           name="流れの説明の見出し")
+    bw, gap = (w - 12 - 2 * 22) / 3, 22
+    row, bh = top + 24, 38
+
+    def node(k, name, sub, fill, line):
+        return d.shape(x + 6 + k * (bw + gap), row, bw, bh, "roundRect", fill=fill, line=line, lw=0.75, adj=8000,
+                       text=[[(name, {"bold": True, "size": 7.5})], [(sub, {"size": 7, "color": bo.SUB})]], size=8,
+                       font=bo.YU, color=bo.INK, ins=(0, 1, 0, 1), name="流れの説明 " + name)
+
+    a = node(0, caller, caller_sub, bo.GREEN, bo.GREEN_LINE)
+    c = node(1, "Claude Code", "実行する仕組み", "FFFFFF", "7F7F7F")
+    o = node(2, "own-○○", "自作サブエージェント", bo.BLUE, bo.BLUE_LINE)
+    v4.line(d, "spawn", (a, 3), (c, 1))
+    v4.line(d, "spawn", (c, 3), (o, 1))
+    for k, mark in ((0, "①"), (1, "③")):
+        d.text(x + 6 + bw + k * (bw + gap) + 5, row - 1, 14, 12, mark, size=8, font=bo.YU, color=bo.INK, wrap="none",
+               name="流れの説明の番号")
+    cap_y, cap_h = row + bh + 14, FLOW_H - (24 + bh + 14) - 6
+    doc = v4.box(d, x + 6 + bw + gap, cap_y, bw, cap_h, [[("SKILL.md", {"bold": True, "size": 8})],
+                                                         [("作業の指示書", {"size": 7.5})],
+                                                         [("「own-○○ で実行」と記載", {"size": 7.5})]],
+                 fill=bo.BLUE, line=bo.BLUE_LINE, size=8, name="流れの説明 SKILL.md", prst="flowChartDocument",
+                 dash="dash", anchor="t")
+    v4.line(d, "read", (c, 2), (doc, 0))
+    d.text(doc.site(0)[0] + 4, row + bh + 1, 40, 12, "② 読む", size=8, font=bo.YU, color=bo.INK, wrap="none", name="流れの説明の番号")
+    for k, text in ((0, "① skill の実行を頼む"), (2, "③ 起動される。② で読んだ SKILL.md の本文を、作業の指示として受け取る")):
+        d.text(x + 6 + k * (bw + gap), cap_y, bw, cap_h, text, size=8, font=bo.YU, color=bo.INK, name="流れの説明の文")
+
+
 
 # fork skill が自作サブエージェントを起動する、と読める文の修正（題・比較表の見出し・ポイントの箱）。起動するのは Claude Code
 WORDING = {
@@ -364,8 +392,7 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
             side_text(d, lx + 5, y - 15, link[1])
         elif link:
             v4.line(d, link[0], (prev, 2), (s, 0))
-            short = link[1] if w >= 130 else link[1].replace("になる", "")   # 狭い列では、隣の書類に重ならない長さにする
-            side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 7, short, width=min(120, w / 2 + 4))
+            side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 7, link[1], width=min(120, w / 2 + 4))
         elif prev is not None and it["kind"] == "doc":
             d.connector((prev, 2), (s, 0), color=FILE_LINE, lw=1.5, name="書く")
         shapes.append(s)
@@ -381,8 +408,7 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
         else:
             made.append([])
     if late:
-        d.text(x, y, w, 12, "↓ " + slot["note"], size=8, font=bo.YU, color=bo.SUB, align="ctr", wrap="none", name="線の横の文字")
-        y, ps = papers(d, x, y + 14 - PAPER_GAP, w, late, False)
+        y, ps = papers(d, x, y - PAPER_GAP, w, late, False)       # 細かい文は添えない（人の指示）
         y += GAP
         made[0] = ps
     return y - GAP, shapes, made
@@ -412,16 +438,9 @@ def draw(key, geo):
             d.text(cx + 12, bottom + 12, cw - 24, 64, NOTE_DISCUSS, size=9, font=bo.YU, color=bo.SUB, name="列の説明の文")
         if key in FLOW and FLOW[key][0] == cmd:
             bottom = bottoms[0]                         # 流れの箱は、fork skill の列の下に置く
-            _, title, lines = FLOW[key]
-            top = bottom + 12
-            last = drawn[0][-1]
-            box = d.shape(cx + 6, top, cw - 12, can_top - 10 - top, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75,
-                          text=[[(title, {"bold": True, "size": 9})]] + lines, size=8, font=bo.YU, color=bo.INK,
-                          align="l", anchor="t", ins=(6, 4, 6, 3), name="流れの説明")
-            if bottoms[0] - last.site(2)[1] < 20:       # 間に書類がある時は、つなぐ線を引かない
-                lx = last.site(2)[0]
-                v4.line(d, "read", (lx, top), (lx, last.site(2)[1]), tail=False)
-            del box
+            _, caller, caller_sub = FLOW[key]
+            top = bottom + 16
+            flow_figure(d, cx + 6, top, cw - 12, min(170, can_top - 12 - top), caller, caller_sub)
     if "legend" in geo:
         legend_file(d, *geo["legend"])
     return d
