@@ -5,7 +5,7 @@
 同じまとまりの中に、次の形で描く。
 
 - 1 つのコマンドの中で起動される物は、左から右へ、起動される順に 1 体ずつ横に並べる
-- 箱の上に、起動される場所の札を付ける（plan:pre = 本体の前、本体 = コマンドがもともと持つ処理、など）
+- 自作の物の上にだけ、挿入した場所の札を付ける（plan:pre = 計画の前に挿入、など）。GSD 標準のサブエージェントには付けない
 - 置き換えで起動されなくなった GSD 標準のサブエージェントは、置き換えた物の下に灰の点線で描く（同じ場所なので縦）
 - fork skill は、誰が呼び、誰が自作サブエージェントを起動するかを、線の横の文字と流れの箱で書く
 
@@ -111,15 +111,18 @@ def S(tag, *stack, by="spawn", call=None, links=None):
     return dict(tag=tag, stack=list(stack), by=by, call=call, links=links or {})
 
 
-BODY = ("本体", "GSD の処理")
+# 札は、自作の物を挿入した場所にだけ付ける。GSD 標準のサブエージェント（緑の箱）には付けない
+# （「本体」の札を緑の箱ごとに付けたら、本体がいくつもあるように読まれた。人の指摘）
+BODY = None
+WORK = {"discuss": "相談", "plan": "計画", "execute": "実装", "verify": "人の確認"}
 
 
 def pre(cmd):
-    return (cmd + ":pre", "本体の前")
+    return (cmd + ":pre", WORK[cmd] + "の前に挿入")
 
 
 def post(cmd):
-    return (cmd + ":post", "本体の後")
+    return (cmd + ":post", WORK[cmd] + "の後に挿入")
 
 
 CALL = "Skill の道具で呼ぶ"
@@ -149,8 +152,8 @@ def step_slots(fork):
     }
 
 
-def child(parent, name, role, tag=BODY, sub="指示に従い、fork skill を呼ぶ"):
-    return [S(tag, G(parent, sub), O(name, "Claude Code が、親の子として起動", role=role),
+def child(parent, name, role, sub="指示に従い、fork skill を呼ぶ"):
+    return [S(BODY, G(parent, sub), O(name, "Claude Code が、親の子として起動", role=role),
               SK(name + "/SKILL.md", "context: fork・agent: " + name),
               links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})]
 
@@ -164,8 +167,8 @@ SLOTS = {
         "discuss": [S(pre("discuss"), O("own-discuss", BY_TEXT, role=LIST_SCREENS))],
         "plan": [S(BODY, G("gsd-planner", "前後に文を入れられない"))],
         "execute": [S(BODY, G("gsd-executor", "前後に文を入れられない")),
-                    S(("verify:post", "本体の最後"), O("own-verify", BY_TEXT, role=COMPARE))],
-        "verify": [S(("本体", "verify:pre の文で指示"), O("own-debugger", "gsd-debugger の代わり", role=FIND_GAP),
+                    S(("verify:post", "実装の検証の後に挿入"), O("own-verify", BY_TEXT, role=COMPARE))],
+        "verify": [S(("verify:pre", "文で置き換えを指示"), O("own-debugger", "置き換えで起動", role=FIND_GAP),
                      OFF("gsd-debugger", "文で置き換え")),
                    S(("verify:post", "不具合 0 件の時"), O("own-verify", BY_TEXT, role=COMPARE))],
     },
@@ -174,15 +177,15 @@ SLOTS = {
         "discuss": [],
         "plan": [S(BODY, G("gsd-planner", "計画書に agent_hint を書く"), DOC("計画書 PLAN.md", "agent_hint: own-executor"))],
         "execute": [S(BODY, O("own-executor", "gsd-executor の代わり", role=BUILD), OFF("gsd-executor", "agent_hint で振り分け")),
-                    S(("本体", "実装の後"), G("gsd-verifier", "置き換わらない"))],
+                    S(BODY, G("gsd-verifier", "置き換わらない"))],
         "verify": [S(BODY, G("gsd-debugger など", "置き換わらない"))],
     },
     "E": {
         "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS),
-        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", ("本体", "advisor モードの時")),
+        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "advisor モードの時だけ起動"),
         "plan": child("gsd-planner", "own-plan", READ_MOCK),
         "execute": child("gsd-executor", "own-execute", BUILD),
-        "verify": child("gsd-debugger", "own-verify", COMPARE, ("本体", "不具合の報告の時")),
+        "verify": child("gsd-debugger", "own-verify", COMPARE, "不具合の報告で起動"),
     },
     "3": {
         "np": [S(BODY, G(bo.NP_GSD, "step を入れられない"))],
@@ -291,12 +294,13 @@ def side_text(d, x, y, text):
 
 def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H):
     """1 つの場所を描く。上から、札 → 起動される物。一番下の y と、描いた箱を返す。"""
-    place, why = slot["tag"]
-    tag = d.shape(x, bar_bottom + TAG_TOP, w, TAG_H, "roundRect", fill="FFFFFF", line="7F7F7F", lw=0.75, adj=30000,
-                  text=[[(place, {"bold": True, "size": 9})], [(why, {"size": 7.5, "color": bo.SUB})]],
-                  size=9, font=bo.YU, color=bo.INK, ins=(2, 0, 2, 0), name="起動される場所 " + place)
-    ax = tag.site(0)[0]
-    v4.line(d, slot["by"], (ax, bar_bottom), (tag, 0))
+    tag, ax = None, x + w / 2
+    if slot["tag"]:
+        place, why = slot["tag"]
+        tag = d.shape(x, bar_bottom + TAG_TOP, w, TAG_H, "roundRect", fill="FFFFFF", line=bo.BLUE_LINE, lw=0.75, adj=30000,
+                      text=[[(place, {"bold": True, "size": 9})], [(why, {"size": 7.5, "color": bo.SUB})]],
+                      size=9, font=bo.YU, color=bo.INK, ins=(2, 0, 2, 0), name="起動される場所 " + place)
+        v4.line(d, slot["by"], (ax, bar_bottom), (tag, 0))
     v4.number(d, ax + 4, bar_bottom + 4, f"({number})")
     if slot["call"]:
         side_text(d, ax + 5, bar_bottom + 33, slot["call"])
@@ -308,6 +312,8 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H):
         elif prev is not None and it["kind"] == "doc":
             y += 16
         s, h = item(d, it, x, y, w, box_h)
+        if prev is None and tag is None:                # 札の無い物（GSD 標準）は、メインエージェントから箱へ直に引く
+            v4.line(d, slot["by"], (ax, bar_bottom), (s, 0))
         if link:
             v4.line(d, link[0], (prev, 2), (s, 0))
             side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 8, link[1])
