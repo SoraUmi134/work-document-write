@@ -51,10 +51,10 @@ SHEETS = ("1.自作サブエージェントを起動する方法", "2.パター�
 LAST_COL = 61                    # 帯を塗る右端の列（図の枠の右端）
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
-FX, FW, FH = 45, 1516, 742
+FX, FW, FH = 45, 1516, 782
 BAR_X, BAR_W = 401, 1148
-CMDS = [("np", 401, 150, "/gsd-new-project", "案件を始める"), ("discuss", 563, 150, "/gsd-discuss-phase", "決め事を相談"),
-        ("plan", 725, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 987, 320, "/gsd-execute-phase", "作る"),
+CMDS = [("np", 401, 130, "/gsd-new-project", "案件を始める"), ("discuss", 543, 190, "/gsd-discuss-phase", "決め事を相談"),
+        ("plan", 745, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 1007, 300, "/gsd-execute-phase", "作る"),
         ("verify", 1319, 230, "/gsd-verify-work", "人が確認する")]
 ITEM_H, ITEM_GAP, ITEM_TOP = 62, 16, 236
 POINT_FILL, POINT_LINE = ("accent5", 20, 80), ("accent5", 50, None)
@@ -69,7 +69,7 @@ def O(name, sub=None, **kw):
 
 
 def SK(name, sub=None, **kw):
-    """fork skill（自作の skill）。呼ばれると、自作のサブエージェントを子として起動する。"""
+    """fork skill のファイル（SKILL.md）。サブエージェントではない。呼ばれると、自作のサブエージェントを子として起動する。"""
     return dict(kind="skill", name=name, sub=sub, **kw)
 
 
@@ -94,19 +94,45 @@ def OF(path, *lines):
 
 CAP_JSON = ".gsd/capabilities/<名前>/capability.json"
 CONF_JSON = ".planning/config.json"
-CONF_OFF = GF(CONF_JSON, '既定のサブエージェントをオフ:  "research": false')
+CONF_OFF = GF(CONF_JSON, "置き換える時だけ、既定のサブエージェントをオフ:", '"research": false（gsd-phase-researcher）')
 
-# 図には、自作のサブエージェントを 1 体だけ描く（ほかの場所で起動できる事は、ポイントの文とシート 3 に書く）
+
+def small(*lines):
+    """設定の例の行（小さい字）。"""
+    return [[(t, {"size": 8})] for t in lines]
+
+
+def own_item(name, how, fork):
+    """自作のサブエージェントを 1 体起動する箱の並び。fork なら、fork skill のファイルを間に置く。"""
+    if fork:
+        return [SK(name + "/SKILL.md", how + "が呼ぶ"), O(name, "fork skill が子として起動する", from_prev=True)]
+    return [O(name, how)]
+
+
 def step_cols(fork):
-    """パターンB・C の列。fork が真なら、step が fork skill を呼び、skill が自作を子として起動する（パターンC）。"""
-    own = ([SK("own-researcher", "plan:pre の step が呼ぶ"),
-            O("own-researcher", "fork skill が子として起動する", from_prev=True)] if fork
-           else [O("own-researcher", "plan:pre の step（既定の researcher の代わり）")])
+    """パターンB・C の列。起動の形（既定に追加・既定をオフにして置き換え・オフにできない既定の前に追加）ごとに 1 体ずつ描く。
+
+    fork が真なら、step が fork skill を呼び、skill が自作を子として起動する（パターンC）。"""
     return {
-        "plan": own + [OFF("gsd-phase-researcher", "config.json でオフにした"),
-                       G("gsd-planner", "オフにできない（必ず動く）")],
-        "execute": [G("gsd-executor", "オフにできない（必ず動く）")],
+        "discuss": own_item("own-discuss", "追加: discuss:pre の step", fork),
+        "plan": own_item("own-researcher", "置き換え: plan:pre の step", fork) + [
+            OFF("gsd-phase-researcher", "config.json でオフにした"), G("gsd-planner", "オフにできない（必ず動く）")],
+        "execute": own_item("own-execute", "追加: execute:pre の step", fork) + [
+            G("gsd-executor", "オフにできない（必ず動く）")],
+        "verify": own_item("own-verify", "追加: verify:pre の step", fork),
     }
+
+
+def step_setup(fork):
+    """パターンB・C で配置するファイル。図に描いた 4 体の分の設定を全部書く。"""
+    ref = "skill" if fork else "agent"
+    steps = [f'{{ "point": "{point}", "ref": {{ "{ref}": "{name}" }} }}' for point, name in (
+        ("discuss:pre", "own-discuss"), ("plan:pre", "own-researcher"),
+        ("execute:pre", "own-execute"), ("verify:pre", "own-verify"))]
+    own = [OF(".claude/agents/own-○○.md", "自作のサブエージェントの定義（自作ごとに 1 つ。図では 4 つ）")]
+    if fork:
+        own.append(OF(".claude/skills/own-○○/SKILL.md", "fork skill（自作ごとに 1 つ。context: fork・agent: own-○○）"))
+    return own + [GF(CAP_JSON, "steps:", *small(*steps)), CONF_OFF]
 
 
 NOTE = "サブエージェントの追加は GSD の設定に定義できるが、実体の agents の md は、ユーザーが自分で .claude/ 配下に置く必要がある。"
@@ -137,7 +163,7 @@ CAN = {
           "verify": ("○", "verify:pre・post")},
 }
 CAN_HEAD = {"○": "○ 自作を起動できる", "△": "△ 一部だけ起動できる", "✕": "✕ 自作を起動できない"}
-CAN_H = 50
+CAN_H = 56
 
 PATTERNS = [
     dict(key="A", auto_fig=("○ 使える", "中で /gsd-execute-phase を呼ぶので、人がコマンドを入力した時と同じに own-executor が起動される。"),
@@ -155,20 +181,15 @@ PATTERNS = [
     dict(key="B", auto_fig=("○ 使える", "計画と実装では、人がコマンドを入力した時と同じに自作が起動される。相談の discuss:pre・post では起動されない。"),
          auto=('○', '使える（計画と実装の中は、単独のコマンドと同じ）', '使える。計画と実装の中は、単独のコマンドと同じに起動される。相談の discuss:pre・post だけ起動されない。'), title="パターンB（Capability の step で、ループポイントに自作を起動する）",
          verdict="結果）△〜○　ループポイントのある所は置き換えられる。gsd-planner と gsd-executor は置き換えられない。",
-         setup=[OF(".claude/agents/own-researcher.md", "自作のサブエージェントの定義"),
-                GF(CAP_JSON, 'steps:  { "point": "plan:pre",', '    "ref": { "agent": "own-researcher" } }'),
-                CONF_OFF],
+         setup=step_setup(False),
          cols=step_cols(False),
-         points=["① 図は plan:pre の例。ほかのループポイントでも起動できる。/gsd-new-project など 19 コマンドでは起動されない。",
+         points=["① 起動の形は、既定に追加する形と、既定をオフにして置き換える形の 2 つ。/gsd-new-project など 19 コマンドでは起動されない。",
                  "② config.json で既定のサブエージェントをオフにすると置き換えになる。gsd-planner・gsd-executor はオフにできない。",
                  "③ step に止める力は無い。自作の plan-checker が問題を見つけても、gsd-planner への差し戻しは起きない。"]),
     dict(key="C", auto_fig=("△ 使える", "起動される場所はパターンB と同じ。ただし plan:pre の fork skill が 2 回実行される。"),
          auto=('△', '使える（ただし plan:pre の skill が 2 回動く）', '使える。起動される場所はパターンB と同じ。ただし plan:pre の skill が 2 回動く。'), title="パターンC（Capability の step が fork skill を呼び、skill が自作を起動する）",
          verdict="結果）△〜○　起動される場所と置き換えられる範囲は、パターンB と同じ。",
-         setup=[OF(".claude/agents/own-researcher.md", "自作のサブエージェントの定義"),
-                OF(".claude/skills/own-researcher/SKILL.md", "fork skill（context: fork・agent: own-researcher）"),
-                GF(CAP_JSON, 'steps:  { "point": "plan:pre",', '    "ref": { "skill": "own-researcher" } }'),
-                CONF_OFF],
+         setup=step_setup(True),
          cols=step_cols(True), note=NOTE_C,
          points=["① パターンB との違いは、step が skill を呼び、その skill が自作を子として起動すること。",
                  "② skill も、自分たちの下準備（setup）で .claude/skills/ に配置する（Capability に入れても配置されない）。",
@@ -181,7 +202,7 @@ PATTERNS = [
                 OF("CLAUDE.md（案件の直下）", "既定のサブエージェントへの指示:", "「最初に Skill で own-○○ を呼ぶ」",
                    "（" + CONF_JSON + " の agent_skills でも渡せる）")],
          cols={"execute": [G("gsd-executor", "Skill の道具で fork skill を呼ぶ",
-                              chain=[SK("own-○○", "context: fork・agent: own-○○"),
+                              chain=[SK("own-○○/SKILL.md", "context: fork・agent: own-○○"),
                                      O("own-○○", "fork skill が子として起動する")])]},
          note=NOTE_D,
          points=["① 図は gsd-executor の 1 体の例。既定のサブエージェントは必ず動き、子が作業をしても、自分のルールで最後まで動く。",
@@ -190,11 +211,16 @@ PATTERNS = [
     dict(key="E", auto_fig=("△ 一部だけ使える", "自作が起動されるのは実装の最後の verify:post だけ。相談（discuss）の前後の文は、メインエージェントに渡らない。"),
          auto=('△', '一部だけ（実装の最後の verify:post だけ）', '一部だけ。起動されるのは実装の最後の verify:post だけで、相談の文は渡らない。'), title="パターンE（Capability の文でメインエージェントに頼み、自作を起動させる）",
          verdict="結果）△　使えるのは discuss・verify・ship の前後だけ。メインエージェントが文に従う保証は無い。",
-         setup=[OF(".claude/agents/own-debugger.md", "自作のサブエージェントの定義"),
-                GF(CAP_JSON, 'contributions:  { "point": "verify:pre",', '    "into": "orchestrator", … }',
-                   "文:「gsd-debugger の代わりに own-debugger を起動する」")],
-         cols={"verify": [O("own-debugger", "verify:pre の文（gsd-debugger の代わり）"), OFF("gsd-debugger", "文で自作に置き換え")]},
-         points=["① 図は verify:pre の 1 体の例。依頼文に「自作を起動する」と書く形で、従うかはメインエージェントの判断。保証は無い。",
+         setup=[OF(".claude/agents/own-○○.md", "自作のサブエージェントの定義（自作ごとに 1 つ。図では 3 つ）"),
+                GF(CAP_JSON, 'contributions（"into": "orchestrator"）に書く文:',
+                   *small('"discuss:pre" 「ここで own-discuss を起動する」',
+                          '"verify:post" 「ここで own-verify を起動する」',
+                          '"verify:pre" 「gsd-debugger の代わりに own-debugger を起動する」'))],
+         cols={"discuss": [O("own-discuss", "追加: discuss:pre の文")],
+               "execute": [G("gsd-executor", "前後に文を入れられない（必ず動く）"),
+                           O("own-verify", "追加: 最後の verify:post の文")],
+               "verify": [O("own-debugger", "置き換え: verify:pre の文"), OFF("gsd-debugger", "文で自作に置き換え")]},
+         points=["① 依頼文に「自作を起動する」「既定の代わりに自作を起動する」と書く形。従うかはメインエージェントの判断で、保証は無い。",
                  "② 文を入れられるのは discuss・verify・ship の前後の 6 か所だけ。plan と execute には入れられない。",
                  "③ /gsd-verify-work では、gsd-debugger・gsd-planner・gsd-plan-checker が自作に置き換わった。"]),
 ]
@@ -532,10 +558,13 @@ def item_box(d, it, x, y, w, h=ITEM_H):
         return s
     head, fill, line = {"gsd": ("GSD のサブエージェント", GREEN, GREEN_LINE),
                         "own": ("自作のサブエージェント", BLUE, BLUE_LINE),
-                        "skill": ("fork skill（自作の skill）", BLUE, BLUE_LINE)}[kind]
+                        "skill": ("fork skill のファイル", BLUE, BLUE_LINE)}[kind]
     lines = [[(head, {"size": 8, "color": SUB})], [(name, {"bold": True})]]
     if sub:
         lines.append([(sub, {"size": 8.5, "color": SUB})])
+    if kind == "skill":                                  # ファイルなので、書類の形（サブエージェントの箱と分ける）
+        return v4.box(d, x, y, w, h, lines, fill=fill, line=line, size=10, name=f"fork skill {name}",
+                      prst="flowChartDocument", dash="dash", anchor="t")
     label = "fork skill" if kind == "skill" else "サブエージェント"
     return v4.box(d, x, y, w, h, lines, fill=fill, line=line, size=10, name=f"{label} {name}")
 
