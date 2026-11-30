@@ -51,7 +51,7 @@ SHEETS = ("1.自作サブエージェントを起動する方法", "2.パター�
 LAST_COL = 61                    # 帯を塗る右端の列（図の枠の右端）
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
-FX, FW, FH = 45, 1516, 716
+FX, FW, FH = 45, 1516, 742
 BAR_X, BAR_W = 401, 1148
 CMDS = [("np", 401, 150, "/gsd-new-project", "案件を始める"), ("discuss", 563, 150, "/gsd-discuss-phase", "決め事を相談"),
         ("plan", 725, 250, "/gsd-plan-phase", "計画書を書く"), ("execute", 987, 320, "/gsd-execute-phase", "作る"),
@@ -103,7 +103,6 @@ def step_cols(fork):
             O("own-researcher", "fork skill が子として起動する", from_prev=True)] if fork
            else [O("own-researcher", "plan:pre の step（既定の researcher の代わり）")])
     return {
-        "np": [NONE("ループポイントが無い\n（自作を起動できない）")],
         "plan": own + [OFF("gsd-phase-researcher", "config.json でオフにした"),
                        G("gsd-planner", "オフにできない（必ず動く）")],
         "execute": [G("gsd-executor", "オフにできない（必ず動く）")],
@@ -113,6 +112,32 @@ def step_cols(fork):
 NOTE = "サブエージェントの追加は GSD の設定に定義できるが、実体の agents の md は、ユーザーが自分で .claude/ 配下に置く必要がある。"
 NOTE_C = "追加の定義は GSD の設定に書けるが、実体の agents の md と skill は、ユーザーが自分で .claude/ 配下に置く必要がある。"
 NOTE_D = "この形は GSD の設定を使わない。自作の定義・fork skill・指示は、すべてユーザーが自分で Claude Code の側に置く必要がある。"
+
+# コマンドごとに、この方法で自作のサブエージェントを起動できるか（図の各列の下の札。実機の結果）
+ONLY_EXEC = ("✕", "agent_hint が効くのは gsd-executor だけ")
+STEP_CAN = {"np": ("✕", "ループポイントが無い"),
+            "discuss": ("○", "discuss:pre・post（追加の形）"),
+            "plan": ("○", "plan:pre・post（gsd-planner は置き換えられない）"),
+            "execute": ("○", "execute:pre・post、wave:pre・post、verify:post（gsd-executor は置き換えられない）"),
+            "verify": ("○", "verify:pre・post")}
+CAN = {
+    "A": {"np": ONLY_EXEC, "discuss": ONLY_EXEC, "plan": ONLY_EXEC,
+          "execute": ("○", "gsd-executor の代わりの 1 体だけ"), "verify": ONLY_EXEC},
+    "B": STEP_CAN,
+    "C": STEP_CAN,
+    "D": {"np": ("○", "gsd-roadmapper などの子として"),
+          "discuss": ("✕", "既定のサブエージェントが起動されないので、子も起動されない"),
+          "plan": ("○", "gsd-planner などの子として"),
+          "execute": ("○", "gsd-executor などの子として"),
+          "verify": ("○", "gsd-debugger などの子として")},
+    "E": {"np": ("✕", "文を入れられる場所が無い"),
+          "discuss": ("○", "discuss:pre・post（追加の形）"),
+          "plan": ("✕", "文を入れられない（インストールで止まる）"),
+          "execute": ("△", "最後の verify:post だけ（追加の形）"),
+          "verify": ("○", "verify:pre・post")},
+}
+CAN_HEAD = {"○": "○ 自作を起動できる", "△": "△ 一部だけ起動できる", "✕": "✕ 自作を起動できない"}
+CAN_H = 50
 
 PATTERNS = [
     dict(key="A", auto_fig=("○ 使える", "中で /gsd-execute-phase を呼ぶので、人がコマンドを入力した時と同じに own-executor が起動される。"),
@@ -168,8 +193,7 @@ PATTERNS = [
          setup=[OF(".claude/agents/own-debugger.md", "自作のサブエージェントの定義"),
                 GF(CAP_JSON, 'contributions:  { "point": "verify:pre",', '    "into": "orchestrator", … }',
                    "文:「gsd-debugger の代わりに own-debugger を起動する」")],
-         cols={"plan": [NONE("メインエージェント宛ての文を\n入れられない（インストールで止まる）")],
-               "verify": [O("own-debugger", "verify:pre の文（gsd-debugger の代わり）"), OFF("gsd-debugger", "文で自作に置き換え")]},
+         cols={"verify": [O("own-debugger", "verify:pre の文（gsd-debugger の代わり）"), OFF("gsd-debugger", "文で自作に置き換え")]},
          points=["① 図は verify:pre の 1 体の例。依頼文に「自作を起動する」と書く形で、従うかはメインエージェントの判断。保証は無い。",
                  "② 文を入れられるのは discuss・verify・ship の前後の 6 か所だけ。plan と execute には入れられない。",
                  "③ /gsd-verify-work では、gsd-debugger・gsd-planner・gsd-plan-checker が自作に置き換わった。"]),
@@ -647,7 +671,7 @@ def figure(p, Y0):
     with d.group("コマンドごとの境目"):
         for _, cx, _, _, _ in CMDS[1:]:
             v4.line(d, "boundary", (cx - 6, Y0 + 8), (cx - 6, Y0 + 140), tail=False)
-            v4.line(d, "boundary", (cx - 6, Y0 + 190), (cx - 6, Y0 + FH - 148), tail=False)
+            v4.line(d, "boundary", (cx - 6, Y0 + 190), (cx - 6, Y0 + FH - 144), tail=False)
     head, rest = p["auto_fig"]
     color = MARK_COLOR[p["auto"][0]]
     d.shape(FX + 22, Y0 + 10, 306, 68, "roundRect", fill="FFFFFF", line=color, lw=1.5, adj=12000, align="l",
@@ -657,6 +681,10 @@ def figure(p, Y0):
     numbers = iter(range(1, 40))
     for col in CMDS:
         draw_column(d, col, p["cols"].get(col[0], []), Y0, col[0] in p.get("side", ()), numbers)
+        mark, why = CAN[p["key"]][col[0]]                # この列のコマンドで、自作を起動できるか
+        d.shape(col[1] + 2, Y0 + FH - 148 - CAN_H, col[2] - 10, CAN_H, "roundRect", fill="FFFFFF", line=MARK_COLOR[mark],
+                lw=1.25, adj=10000, text=[[(CAN_HEAD[mark], {"bold": True, "color": MARK_COLOR[mark], "size": 10})], why],
+                size=8.5, font=YU, color=INK, ins=(4, 2, 4, 2), name="このコマンドで自作を起動できるか")
 
     h = setup_files(d, p["setup"], p.get("note", NOTE), FX + 22, Y0 + 132, 306)
     v4.line(d, "read", (BAR_X, Y0 + 164), (FX + 22 + 306, Y0 + 164))
