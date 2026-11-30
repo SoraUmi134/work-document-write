@@ -27,23 +27,24 @@ CC_HEAD = ("head", "Claude Code の docs（fork skill は Claude Code の機能�
 CC_LINK = ("link", "・skills「Run skills in a subagent」", CC_FORK)
 
 # キー: 1〜3 = 「GSD に独自処理を挟む方法の検討」のパターン、A〜E = 「自作のサブエージェントを起動する 5 つの方法」のパターン
+# A〜E は並べ替えた後の名前（A = step の agent、B = step の fork skill、C = メインエージェント宛ての文、D = agent_hint、E = 委任）
 REFS = {
     "1": [SITE_HEAD, SITE_LINK, GH_HEAD, GH_SKILLS],
     "2": [GH_HEAD, CONTRIB, POINTS, INTO, SITE_NONE],
     "3": [GH_HEAD, STEPS, POINTS,
           ("link", "・how-to/develop-a-capability.md「Add hooks」", GH + "how-to/develop-a-capability.md#add-hooks"),
           SITE_NONE],
-    "A": [GH_HEAD,
+    "A": [GH_HEAD, STEPS, POINTS,
+          ("link", "・capability-manifest.md「skills and agents」", MANIFEST + "#skills-and-agents"),
+          SITE_NONE],
+    "B": [GH_HEAD, STEPS, POINTS, CC_HEAD, CC_LINK, SITE_NONE],
+    "C": [GH_HEAD, CONTRIB, INTO, SITE_NONE],
+    "D": [GH_HEAD,
           ("link", "・plan-md.md「Per-plan executor routing」", GH + "reference/plan-md.md#per-plan-executor-routing"),
           ("link", "・how-to/route-a-plan-to-a-specialist-executor.md",
            GH + "how-to/route-a-plan-to-a-specialist-executor.md"),
           SITE_NONE],
-    "B": [GH_HEAD, STEPS, POINTS,
-          ("link", "・capability-manifest.md「skills and agents」", MANIFEST + "#skills-and-agents"),
-          SITE_NONE],
-    "C": [GH_HEAD, STEPS, POINTS, CC_HEAD, CC_LINK, SITE_NONE],
-    "D": [GH_HEAD, GH_SKILLS, SITE_HEAD, SITE_LINK, CC_HEAD, CC_LINK],
-    "E": [GH_HEAD, CONTRIB, INTO, SITE_NONE],
+    "E": [GH_HEAD, GH_SKILLS, SITE_HEAD, SITE_LINK, CC_HEAD, CC_LINK],
 }
 
 LINK_BLUE = "0563C1"

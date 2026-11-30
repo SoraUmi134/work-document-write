@@ -127,7 +127,7 @@ def fill(m):
         ("gsd-mempalace-curator・gsd-user-profiler",
          (X, "✕"),
          (N, "未検証。curator は ship:post の後（push と PR の後）にしか起動されず、git push はしない約束なので実行していない。"
-             "ship:pre では B・C・E とも起動された。"),
+             "ship:pre では、step（agent・fork skill）でも、メインエージェント宛ての文でも起動された。"),
          (N, "未検証（2 ロールとも Skill が無い）。"),
          (N, "未検証。"),
          "L1-verify0（ship）・profile-user は PC 全体の設定に書き込むため実行していない"),
