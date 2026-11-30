@@ -407,34 +407,42 @@ def add_roles(xml, key):
 # (種類, 名前, 何をするか, 作るファイル, 読むファイルを作った物の番号)。種類 main は、メインエージェントが自分で実行する作業
 FLOW_COLS = [
     ("/gsd-new-project", "案件を始める", 270, [
-        ("gsd", "gsd-roadmapper など", "要件をフェーズ（作業の区切り）に分け、ロードマップを作る", ["ROADMAP.md", "STATE.md"], [])]),
+        ("gsd", "gsd-roadmapper など", "要件をフェーズ（作業の区切り）に分け、ロードマップを作る", 1,
+         [("ROADMAP.md", "フェーズの一覧"), ("STATE.md", "今の進捗")], [])]),
     ("/gsd-discuss-phase", "決め事を相談", 270, [
-        ("gsd", "gsd-advisor-researcher", "決め事の選択肢を調べる（advisor モードの時だけ）。ファイルは作らない", [], []),
-        ("main", "メインエージェント", "人と相談して、決め事をまとめる", ["CONTEXT.md"], [])]),
+        ("gsd", "gsd-advisor-researcher", "決め事の選択肢を調べる（advisor モードの時だけ）。ファイルは作らない", 1, [], []),
+        ("main", "メインエージェント", "人と相談して、決め事をまとめる", 1, [("CONTEXT.md", "人と決めた事")], [])]),
     ("/gsd-plan-phase", "計画書を書く", 420, [
-        ("gsd", "gsd-phase-researcher", "実装方法を調べる", ["RESEARCH.md"], [2]),
-        ("gsd", "gsd-planner", "作業をタスクに分け、計画書を書く", ["PLAN.md"], [3]),
-        ("gsd", "gsd-plan-checker", "計画書をチェックし、指摘を返す。ファイルは作らない", [], [4])]),
-    ("/gsd-execute-phase", "作る", 360, [
-        ("gsd", "gsd-executor", "タスクを実装し、タスクごとにコミットする", ["コード", "SUMMARY.md"], [4]),
-        ("gsd", "gsd-verifier", "実装が目標を満たすかを検証する", ["VERIFICATION.md"], [6])]),
+        ("gsd", "gsd-phase-researcher", "実装方法を調べる", 1, [("RESEARCH.md", "調査の結果")], ["CONTEXT.md"]),
+        ("gsd", "gsd-planner", "作業をタスクに分け、計画書を書く", 1, [("PLAN.md", "タスクと手順")], ["RESEARCH.md"]),
+        ("gsd", "gsd-plan-checker", "計画書をチェックし、指摘を返す。ファイルは作らない", 1, [], ["PLAN.md"])]),
+    ("/gsd-execute-phase", "作る", 470, [
+        ("gsd", "gsd-executor", "タスクを実装し、タスクごとにコミットする", 2,
+         [("コード", "実装したソース"), ("SUMMARY.md", "作業の報告")], ["PLAN.md"]),
+        ("gsd", "gsd-verifier", "実装が目標を満たすかを検証する", 1, [("VERIFICATION.md", "検証の結果")], ["SUMMARY.md"])]),
     ("/gsd-verify-work", "人が確認する", 268, [
-        ("main", "メインエージェント", "人に確認してもらい、結果を記録する", ["UAT.md"], []),
-        ("gsd", "gsd-debugger", "不具合の原因を調べる（報告があった時だけ）", ["調査の記録"], [8])]),
+        ("main", "メインエージェント", "人に確認してもらい、結果を記録する", 1, [("UAT.md", "人の確認の結果")], []),
+        ("gsd", "gsd-debugger", "不具合の原因を調べる（報告があった時だけ）", 1, [("調査の記録", "不具合の原因")], ["UAT.md"])]),
 ]
 FLOW_LEGEND = [("cmd", "人のコマンドで、メインエージェントが動く"), ("spawn", "サブエージェントを起動する（呼び出す）"),
-               ("write", "ファイルを作る・更新する（矢印の先がファイル）"), ("read", "読む（矢印の先のファイルを読む）"),
+               ("file", "ファイルを作る・更新する（矢印の先がファイル）"), ("read", "読む（矢印の先のファイルを読む）"),
                ("boundary", "コマンドごとの境目（その上のコマンドで動く範囲）")]
+FILE_LINE, FILE_FILL = "7030A0", "EBD9F5"      # 作られるファイルは紫。ほかの線・箱と同じ色にしない
+
+
+def flow_line(d, kind, a, b, tail=True):
+    if kind == "file":
+        return d.connector(a, b, color=FILE_LINE, lw=1.5, tail=tail, name="書く")
+    return v4.line(d, kind, a, b, tail=tail)
 
 
 def glossary(y0):
-    """GSD の標準の流れの図（シートの座標）。サブエージェントが作るファイルを書類の形で描き、作る・読むを矢印でつなぐ。"""
+    """GSD の標準の流れの図（シートの座標）。作るファイルを 1 つずつ紫の書類の形で描き、作る・読むを矢印でつなぐ。"""
     d = Drawing(tag="glossary", name="GSD の標準の流れ")
     total = sum(c[2] for c in FLOW_COLS) + 10 * (len(FLOW_COLS) - 1)
-    bar = v4.box(d, bo.FX, y0 + 66, total, 28, ["メインエージェント"], size=12, name="メインエージェント")
-    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 236, 40
+    v4.box(d, bo.FX, y0 + 66, total, 28, ["メインエージェント"], size=12, name="メインエージェント")
+    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 236, 46
     docs, x = {}, bo.FX
-    index = 0
     with d.group("コマンドごとの境目"):
         cx = bo.FX
         for _, _, cw, _ in FLOW_COLS[:-1]:
@@ -445,9 +453,10 @@ def glossary(y0):
         chev = d.shape(x, y0, cw, 50, "homePlate", fill=bo.GREEN, line=bo.GREEN_LINE, lw=0.75, adj=18000,
                        text=[[(cmd, {"bold": True})], sub], size=11, font=bo.YU, color="000000", ins=(2, 0, 9, 2), name=cmd)
         v4.line(d, "cmd", (chev, 2), (chev.site(2)[0], y0 + 66))
-        w = (cw - 10 * (len(items) + 1)) / len(items)
-        for k, (kind, name, what, files, reads) in enumerate(items):
-            bx = x + 10 + k * (w + 10)
+        unit = (cw - 10 * (len(items) + 1)) / sum(it[3] for it in items)
+        bx = x + 10
+        for kind, name, what, weight, files, reads in items:
+            w = unit * weight
             head = "GSD のサブエージェント" if kind == "gsd" else "自分で実行する"
             lines = [[(head, {"size": 7, "color": bo.SUB})], [(name, {"bold": True, "size": 9})], [(what, {"size": 8})]]
             box = d.shape(bx, box_y, w, box_h, "roundRect", fill=bo.GREEN if kind == "gsd" else "FFFFFF", line=bo.GREEN_LINE,
@@ -455,42 +464,34 @@ def glossary(y0):
                           color=bo.INK, ins=(4, 2, 4, 2), name=("サブエージェント " if kind == "gsd" else "メインの作業 ") + name)
             if kind == "gsd":
                 v4.line(d, "spawn", (box.site(0)[0], bar_bottom), (box, 0))
-            for i in reads:                             # 読む側から、読まれるファイルへ
-                v4.line(d, "read", (box, 2), (docs[i], 3))
-            if files:
-                paper = v4.box(d, bx + 14, doc_y, w - 28, doc_h, [[(f, {"bold": True})] for f in files], fill="FFFFFF",
-                               line=bo.GREEN_LINE, size=9, name="作るファイル " + files[0], prst="flowChartDocument",
-                               dash="dash", anchor="t")
-                v4.line(d, "write", (box, 2), (paper, 0))
-                docs[index] = paper
-            index += 1
+            for r in reads:                             # 読む側から、読まれるファイルへ
+                v4.line(d, "read", (box, 2), (docs[r], 3))
+            pw = (w - 28 - 10 * (len(files) - 1)) / len(files) if files else 0
+            for j, (f, about) in enumerate(files):      # ファイルは 1 つずつ、別の図形にする
+                px = bx + 14 + j * (pw + 10)
+                paper = d.shape(px, doc_y, pw, doc_h, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
+                                text=[[(f, {"bold": True, "size": 9})], [(about, {"size": 8})]], size=9, font=bo.YU,
+                                color=bo.INK, ins=(2, 2, 2, 2), anchor="t", name="作るファイル " + f)
+                start = (box, 2) if len(files) == 1 else (paper.site(0)[0], box_y + box_h)
+                flow_line(d, "file", start, (paper, 0))
+                docs[f] = paper
+            bx += w + 10
         x += cw + 10
     ly = doc_y + doc_h + 22
     with d.group("凡例"):
         d.text(bo.FX, ly, 120, 18, "凡例", size=11, font=bo.UD, color=bo.INK, bold=True, name="凡例の見出し")
         for k, (kind, text) in enumerate(FLOW_LEGEND):
             yy = ly + 22 + 19 * k
-            v4.line(d, kind, (bo.FX, yy + 9), (bo.FX + 34, yy + 9), tail=kind != "boundary")
+            flow_line(d, kind, (bo.FX, yy + 9), (bo.FX + 34, yy + 9), tail=kind != "boundary")
             d.text(bo.FX + 40, yy, 330, 18, text, size=9.5, font=bo.UD, color=bo.INK, name="凡例の文")
-        yy = ly + 22 + 19 * len(FLOW_LEGEND)
-        d.shape(bo.FX, yy + 2, 16, 14, "roundRect", fill=bo.GREEN, line=bo.GREEN_LINE, lw=0.75, adj=8000, name="凡例の箱")
-        d.shape(bo.FX + 18, yy + 2, 16, 14, "flowChartDocument", fill="FFFFFF", line=bo.GREEN_LINE, lw=0.75, dash="dash",
-                name="凡例の箱")
-        d.text(bo.FX + 40, yy, 370, 18, "緑の箱 = GSD のサブエージェント　書類の形 = ファイル", size=9.5, font=bo.UD,
-               color=bo.INK, name="凡例の文")
-        d.shape(bo.FX, yy + 21, 34, 14, "roundRect", fill="FFFFFF", line=bo.GREEN_LINE, lw=0.75, adj=8000, dash="dash",
-                name="凡例の箱")
-        d.text(bo.FX + 40, yy + 19, 370, 18, "点線の箱 = メインエージェントが自分で実行する作業", size=9.5, font=bo.UD,
-               color=bo.INK, name="凡例の文")
-    notes = [
-        "メインエージェント: 人がコマンドを入力する会話の Claude。サブエージェントを起動して作業を任せ、結果を受け取る。",
-        "サブエージェント: メインエージェントが起動する、別の Claude。1 つの役割だけを持ち、作業が終わると結果を返して終了する。",
-        "ファイルは、コードを除き、案件の .planning/ の中に作られる。次のサブエージェントは、前のファイルを読んで作業する。",
-        "下のパターンの図は、この流れのどこに、自分たちの処理を追加するかを比べた物。青の箱（own-○○）が、自作サブエージェント。",
-        "青の箱の役割は、Figma のモックから React の画面を作る場合を、単純にして書いた例（実際の構成とは違う）。",
-    ]
-    for k, t in enumerate(notes):
-        d.text(bo.FX + 420, ly + 4 + 19 * k, total - 420, 18, "※ " + t, size=10, font=bo.YU, color=bo.INK, name="流れの図の注")
+        rows = [("roundRect", bo.GREEN, bo.GREEN_LINE, None, "緑の箱 = GSD のサブエージェント"),
+                ("roundRect", "FFFFFF", bo.GREEN_LINE, "dash", "点線の箱 = メインエージェントが自分で実行する作業"),
+                ("flowChartDocument", FILE_FILL, FILE_LINE, None, "紫の書類の形 = 作られるファイル（名前と、書かれる内容）")]
+        for k, (prst, fill, line, dash, text) in enumerate(rows):
+            yy = ly + 22 + 19 * (len(FLOW_LEGEND) + k)
+            d.shape(bo.FX, yy + 2, 34, 14, prst, fill=fill, line=line, lw=0.75, dash=dash,
+                    **({"adj": 8000} if prst == "roundRect" else {}), name="凡例の箱")
+            d.text(bo.FX + 40, yy, 370, 18, text, size=9.5, font=bo.UD, color=bo.INK, name="凡例の文")
     return d
 
 
