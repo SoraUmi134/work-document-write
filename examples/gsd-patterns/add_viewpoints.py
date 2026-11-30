@@ -84,6 +84,27 @@ def sheet(xml, sst):
     return xml[:at] + new_rows(xml) + xml[at:]
 
 
+# 記号の色と大きさ。既存の行（観点 1〜9）と同じ書式にする（人の指示）
+MARK_COLOR = {"○": "FF38761D", "△": "FFBF8F00", "✕": "FFFF0000"}
+RPR = '<rPr>{bold}<sz val="{size}"/><color rgb="{color}"/><rFont val="メイリオ"/><family val="2"/><charset val="128"/></rPr>'
+
+
+def color_marks(xml):
+    """追加した行のセルで、頭の記号だけを色付きの太字にする（記号と文を、書式の違う 2 つの部分に分ける）。済んでいれば何もしない。"""
+    def cell(m):
+        g = re.match(r"(\u3000*)([○△✕][〜○△✕]*)(\n\n.*)$", m.group(3), re.S)
+        if not g:
+            return m.group(0)
+        head = RPR.format(bold="<b/>", size=14, color=MARK_COLOR[g.group(2)[0]])
+        body = RPR.format(bold="", size=10, color="FF222222")
+        return (f'{m.group(1)}<is><r>{head}<t xml:space="preserve">{g.group(1)}{g.group(2)}</t></r>'
+                f'<r>{body}<t xml:space="preserve">{g.group(3)}</t></r></is>{m.group(4)}')
+
+    def row(m):
+        return re.sub(r'(<c r="[D-M]\d+"[^>]*t="inlineStr">)(<is><t xml:space="preserve">)(.*?)</t></is>(</c>)', cell, m.group(0), flags=re.S)
+    return re.sub(rf'<row r="{FIRST}"[^>]*>.*?</row>', row, xml, count=1, flags=re.S)
+
+
 def note_rows(xml, sst):
     """表の下の ※ の注の行（と、その続きの行）の番号を返す。注は付けない（人の指示）。"""
     rows = []
@@ -117,7 +138,7 @@ def main(src, dst):
     with zipfile.ZipFile(src) as z, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
         raw = z.read("xl/sharedStrings.xml").decode("utf-8")
         sst = ["".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S)) for si in re.findall(r"<si>(.*?)</si>", raw, re.S)]
-        page = sheet(z.read(SHEET).decode("utf-8"), sst)
+        page = color_marks(sheet(z.read(SHEET).decode("utf-8"), sst))
         gone = note_rows(page, sst)
         print(f"  ※ の注の行を削除した: {gone}")
         for it in z.infolist():
