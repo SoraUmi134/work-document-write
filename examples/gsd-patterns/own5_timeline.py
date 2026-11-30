@@ -1,0 +1,358 @@
+"""統合した Excel の図（パターンA〜E とパターン3）の、コマンドの列の中を、起動される順の横並びに描き直す。
+
+人が手を入れた図のまとまり（左の列の説明・吹き出し・ポイントの箱など）には触らない。
+まとまりの中から「起動される物」の図形（サブエージェントの箱・fork skill・矢印・番号）だけを外し、
+同じまとまりの中に、次の形で描く。
+
+- 1 つのコマンドの中で起動される物は、左から右へ、起動される順に 1 体ずつ横に並べる
+- 箱の上に、起動される場所の札を付ける（plan:pre = 本体の前、本体 = コマンドがもともと持つ処理、など）
+- 置き換えで起動されなくなった GSD 標準のサブエージェントは、置き換えた物の下に灰の点線で描く（同じ場所なので縦）
+- fork skill は、誰が呼び、誰が自作サブエージェントを起動するかを、線の横の文字と流れの箱で書く
+
+使い方: python3 own5_timeline.py 入力.xlsx 出力.xlsx
+"""
+import os
+import re
+import sys
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "skills", "excel-figure", "scripts"))
+import build_own5 as bo  # noqa: E402
+from xdraw import Drawing  # noqa: E402
+
+v4 = bo.v4
+PART = "xl/drawings/drawing1.xml"
+EMU = 12700
+BOX_H, GHOST_H, TAG_H = 70, 50, 26
+BOX_HS = {"E": 60}                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
+TAG_TOP, BOX_TOP = 49, 80          # メインエージェントの下端からの距離
+LINK_GAP = 28                      # fork skill と、起動されるサブエージェントの間
+
+G, O, OFF = bo.G, bo.O, bo.OFF
+
+
+def SK(name, sub):
+    return dict(kind="skill", name=name, sub=sub)
+
+
+def MS(name, sub):
+    """メインエージェントが step で呼んで、自分で実行する独自の skill。"""
+    return dict(kind="mskill", name=name, sub=sub)
+
+
+def DOC(*lines):
+    return dict(kind="doc", name=lines[0], lines=list(lines))
+
+
+def S(tag, *stack, by="spawn", call=None, links=None):
+    """起動される場所 1 つ。tag は札（場所, 説明）。stack は上から下へ描く物。
+
+    by は、メインエージェントから一番上の物への線の種類。call はその線の横の文字。
+    links は、stack の中で上の物から下の物へ引く線の横の文字（fork skill が起動する所）。"""
+    return dict(tag=tag, stack=list(stack), by=by, call=call, links=links or {})
+
+
+BODY = ("本体", "GSD の処理")
+
+
+def pre(cmd):
+    return (cmd + ":pre", "本体の前")
+
+
+def post(cmd):
+    return (cmd + ":post", "本体の後")
+
+
+CALL = "Skill の道具で呼ぶ"
+PROMPT = ("read", "本文が依頼文になる")          # 起動された自作サブエージェントが、SKILL.md の本文を依頼文として受け取る
+BY_FORK = "Claude Code が起動"
+NOTE_DISCUSS = bo.DISCUSS_TXT["name"]
+
+
+def step_slots(fork):
+    def slot(tag, name, sub, *more):
+        if not fork:
+            return S(tag, O(name, sub), *more)
+        # fork skill が起動するように描かない（人の指摘）。メインが skill を呼ぶと、Claude Code が自作を起動する
+        return S(tag, O(name, BY_FORK), SK("gsd-" + name + "/\nSKILL.md", "step が呼ぶ fork skill"), *more,
+                 call="fork skill を呼ぶ", links={0: PROMPT})
+
+    return {
+        "np": [S(BODY, G(bo.NP_GSD, "置き換えも追加もできない"))],
+        "discuss": [slot(pre("discuss"), "own-discuss", "追加で起動される")],
+        "plan": [slot(pre("plan"), "own-researcher", "gsd-phase-researcher の代わり",
+                      OFF("gsd-phase-researcher", "config.json でオフ")),
+                 S(BODY, G("gsd-planner", "オフにできない"))],
+        "execute": [slot(pre("execute"), "own-execute", "追加で起動される"),
+                    S(BODY, G("gsd-executor", "オフにできない"))],
+        "verify": [slot(pre("verify"), "own-verify", "追加で起動される"),
+                   S(BODY, G("gsd-debugger", "不具合の報告で起動"))],
+    }
+
+
+def child(parent, name, tag=BODY, sub="指示に従い、fork skill を呼ぶ"):
+    return [S(tag, G(parent, sub), O(name, "Claude Code が、親の子として起動"),
+              SK(name + "/SKILL.md", "context: fork・agent: " + name),
+              links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})]
+
+
+BY_TEXT = "文に従い、メインが起動"
+SLOTS = {
+    "A": step_slots(False),
+    "B": step_slots(True),
+    "C": {
+        "np": [S(BODY, G(bo.NP_GSD, "置き換えも追加もできない"))],
+        "discuss": [S(pre("discuss"), O("own-discuss", BY_TEXT))],
+        "plan": [S(BODY, G("gsd-planner", "前後に文を入れられない"))],
+        "execute": [S(BODY, G("gsd-executor", "前後に文を入れられない")),
+                    S(("verify:post", "本体の最後"), O("own-verify", BY_TEXT))],
+        "verify": [S(("本体", "verify:pre の文で指示"), O("own-debugger", "gsd-debugger の代わり"),
+                     OFF("gsd-debugger", "文で置き換え")),
+                   S(("verify:post", "不具合 0 件の時"), O("own-verify", BY_TEXT))],
+    },
+    "D": {
+        "np": [S(BODY, G(bo.NP_GSD, "置き換わらない"))],
+        "discuss": [],
+        "plan": [S(BODY, G("gsd-planner", "計画書に agent_hint を書く"), DOC("計画書 PLAN.md", "agent_hint: own-executor"))],
+        "execute": [S(BODY, O("own-executor", "gsd-executor の代わり"), OFF("gsd-executor", "agent_hint で振り分け")),
+                    S(("本体", "実装の後"), G("gsd-verifier", "置き換わらない"))],
+        "verify": [S(BODY, G("gsd-debugger など", "置き換わらない"))],
+    },
+    "E": {
+        "np": child("gsd-roadmapper", "own-roadmap"),
+        "discuss": child("gsd-advisor-researcher", "own-discuss", ("本体", "advisor モードの時")),
+        "plan": child("gsd-planner", "own-plan"),
+        "execute": child("gsd-executor", "own-execute"),
+        "verify": child("gsd-debugger", "own-verify", ("本体", "不具合の報告の時")),
+    },
+    "3": {
+        "np": [S(BODY, G(bo.NP_GSD, "step を入れられない"))],
+        "discuss": [],
+        "plan": [S(BODY, G("gsd-planner", "そのまま動く")),
+                 S(post("plan"), MS("○○/SKILL.md", "メインが自分で実行"), by="read", call=CALL)],
+        "execute": [S(BODY, G("gsd-executor", "そのまま動く")),
+                    S(post("execute"), MS("△△/SKILL.md", "メインが自分で実行"), by="read", call=CALL)],
+        "verify": [S(pre("verify"), MS("□□/SKILL.md", "メインが自分で実行"), by="read", call=CALL),
+                   S(BODY, G("gsd-debugger", "不具合の報告で起動"))],
+    },
+}
+# 何も起動されない事を書く文を、箱の下に置く列
+NOTES = {"A": ["discuss"], "B": ["discuss"], "C": ["discuss"], "D": ["discuss"], "3": ["discuss"]}
+
+# fork skill で自作サブエージェントが起動される流れ（列の空いた所に置く。線で fork skill の列につなぐ）
+FLOW = {
+    "B": ("execute", "fork skill で、自作サブエージェントが起動される流れ", [
+        "1. メインエージェントが、step の指示に従い、Skill の道具で gsd-own-○○ を呼ぶ。",
+        "2. Claude Code が、SKILL.md の context: fork と agent: own-○○ を読み、own-○○ を起動する。",
+        "3. SKILL.md の本文が、own-○○ への依頼文になる。結果は、メインエージェントに返る。",
+        "fork skill はファイルで、サブエージェントを起動しない。起動するのは Claude Code。"]),
+    "E": ("execute", "fork skill で、自作サブエージェントが起動される流れ", [
+        "1. 親（GSD 標準のサブエージェント）が、Skill の道具で own-○○ を呼ぶ。",
+        "2. Claude Code が、own-○○ を親の子として起動する。SKILL.md の本文が依頼文になる。",
+        "起動するのは Claude Code。メインエージェントは関わらない。"]),
+}
+
+# fork skill が自作サブエージェントを起動する、と読める文の修正（題・比較表の見出し・ポイントの箱）。起動するのは Claude Code
+WORDING = {
+    "xl/sharedStrings.xml": [("fork skill が自作サブエージェントを起動する", "Claude Code が自作サブエージェントを起動する")],
+    PART: [("呼ばれた fork skill が、自作サブエージェントを起動する。",
+            "skill に context: fork と agent: があるので、Claude Code が自作サブエージェントを起動する。")],
+}
+
+# まとまりから外す図形の名前（起動される物・矢印・番号）
+DROP = re.compile(r"^(サブエージェント |fork skill |独自の skill |起こす矢印|読む$|書く$|番号$|列の説明の文$|起動されない物$|"
+                  r"使わない印$|できない所$|計画書$|起動される場所|流れの説明|線の横の文字)")
+TOKEN = re.compile(r"<xdr:(grpSp|sp|cxnSp|pic)[ >]|</xdr:(grpSp|sp|cxnSp|pic)>")
+
+
+def children(xml, start):
+    """start にある <xdr:grpSp> の、直下の図形の (開始, 終了) の並びと、まとまりの終了の位置を返す。"""
+    out, depth, cur = [], 0, None
+    for m in TOKEN.finditer(xml, start):
+        if m.group(1):
+            depth += 1
+            if depth == 2:
+                cur = m.start()
+        else:
+            if depth == 2:
+                out.append((cur, m.end()))
+            depth -= 1
+            if depth == 0:
+                return out, m.start()
+    raise ValueError("まとまりが閉じていない")
+
+
+def info(el):
+    name = re.search(r'<xdr:cNvPr id="\d+" name="([^"]*)"', el).group(1)
+    off = re.search(r'<a:off x="(-?\d+)" y="(-?\d+)"/><a:ext cx="(\d+)" cy="(\d+)"/>', el)
+    x, y, w, h = (int(v) / EMU for v in off.groups()) if off else (0, 0, 0, 0)
+    text = "".join(re.findall(r"<a:t>([^<]*)</a:t>", el))
+    return name, x, y, w, h, text
+
+
+# ---- 描く部品 ------------------------------------------------------------------------------
+def head_size(w):
+    return 7 if w < 125 else 8
+
+
+def item(d, it, x, y, w, box_h=BOX_H):
+    kind, name, sub = it["kind"], it["name"], it.get("sub")
+    if kind == "off":
+        s = v4.ghost(d, x, y, w, GHOST_H, [[(t, {"size": 8})] for t in (name, sub, "（起動されない）")], name="起動されない物")
+        d.cross(x + w - 3, y + 3, size=14, color=("tx1", 50, 50))
+        return s, GHOST_H
+    if kind == "doc":
+        lines = [[(it["lines"][0], {"bold": True})]] + [[(t, {"color": v4.PURPLE})] for t in it["lines"][1:]]
+        return v4.box(d, x, y, w, 56, lines, fill=bo.GREEN, line=bo.GREEN_LINE, size=9, name="計画書",
+                      prst="flowChartDocument", dash="dash", anchor="t"), 56
+    head, fill, line = {"gsd": ("GSD のサブエージェント", bo.GREEN, bo.GREEN_LINE),
+                        "own": ("自作のサブエージェント", bo.BLUE, bo.BLUE_LINE),
+                        "skill": ("fork skill のファイル", bo.BLUE, bo.BLUE_LINE),
+                        "mskill": ("独自の skill", bo.BLUE, bo.BLUE_LINE)}[kind]
+    file = kind in ("skill", "mskill")
+    lines = [[(head, {"size": head_size(w), "color": bo.SUB})]]
+    lines += [[(t, {"bold": True, "size": 8.5 if file else 10})] for t in name.split("\n")]
+    if sub:
+        lines.append([(sub, {"size": 8, "color": bo.SUB})])
+    plain = name.replace("\n", "")
+    if file:
+        label = "fork skill " if kind == "skill" else "独自の skill "
+        return v4.box(d, x, y, w, box_h, lines, fill=fill, line=line, size=10, name=label + plain,
+                      prst="flowChartDocument", dash="dash", anchor="t"), box_h
+    return v4.box(d, x, y, w, box_h, lines, fill=fill, line=line, size=10, name="サブエージェント " + plain), box_h
+
+
+def side_text(d, x, y, text):
+    d.text(x, y, 120, 12, text, size=8, font=bo.YU, color=bo.SUB, wrap="none", name="線の横の文字")
+
+
+def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H):
+    """1 つの場所を描く。上から、札 → 起動される物。一番下の y と、描いた箱を返す。"""
+    place, why = slot["tag"]
+    tag = d.shape(x, bar_bottom + TAG_TOP, w, TAG_H, "roundRect", fill="FFFFFF", line="7F7F7F", lw=0.75, adj=30000,
+                  text=[[(place, {"bold": True, "size": 9})], [(why, {"size": 7.5, "color": bo.SUB})]],
+                  size=9, font=bo.YU, color=bo.INK, ins=(2, 0, 2, 0), name="起動される場所 " + place)
+    ax = tag.site(0)[0]
+    v4.line(d, slot["by"], (ax, bar_bottom), (tag, 0))
+    v4.number(d, ax + 4, bar_bottom + 4, f"({number})")
+    if slot["call"]:
+        side_text(d, ax + 5, bar_bottom + 33, slot["call"])
+    y, prev, shapes = bar_bottom + BOX_TOP, None, []
+    for k, it in enumerate(slot["stack"]):
+        link = slot["links"].get(k - 1) if prev is not None else None
+        if link:                                        # 上の物が、下の物を起動する・読む
+            y += LINK_GAP - 8
+        elif prev is not None and it["kind"] == "doc":
+            y += 16
+        s, h = item(d, it, x, y, w, box_h)
+        if link:
+            v4.line(d, link[0], (prev, 2), (s, 0))
+            side_text(d, s.site(0)[0] + 5, y - LINK_GAP + 8, link[1])
+        elif prev is not None and it["kind"] == "doc":
+            v4.line(d, "write", (prev, 2), (s, 0))
+        shapes.append(s)
+        prev, y = s, y + h + 8
+    return y - 8, shapes
+
+
+def draw(key, geo):
+    """まとまりの中の座標で、起動される物を描く。geo は、まとまりから読んだ位置。"""
+    d = Drawing(tag="timeline" + key, name="起動される順")
+    bar_bottom, can_top = geo["bar_bottom"], geo["can_top"]
+    n = 0
+    for cmd, cx, cw in geo["cols"]:
+        n += 1
+        v4.number(d, geo["num_x"][cmd], geo["num_y"], f"({n})")
+        slots = SLOTS[key].get(cmd, [])
+        count = len(slots)
+        w = min(190, cw - 24) if count <= 1 else (cw - 12 * (count + 1)) / count
+        bottom, drawn = bar_bottom + 40, []
+        for k, slot in enumerate(slots):
+            x = cx + (cw - w) / 2 if count == 1 else cx + 12 + k * (w + 12)
+            n += 1
+            b, shapes = draw_slot(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H))
+            bottom = max(bottom, b)
+            drawn.append(shapes)
+        if cmd in NOTES.get(key, []):
+            d.text(cx + 12, bottom + 12, cw - 24, 64, NOTE_DISCUSS, size=9, font=bo.YU, color=bo.SUB, name="列の説明の文")
+        if key in FLOW and FLOW[key][0] == cmd:
+            _, title, lines = FLOW[key]
+            top = bottom + 12
+            last = drawn[0][-1]
+            box = d.shape(cx + 6, top, cw - 12, can_top - 10 - top, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75,
+                          text=[[(title, {"bold": True, "size": 9})]] + lines, size=8, font=bo.YU, color=bo.INK,
+                          align="l", anchor="t", ins=(6, 4, 6, 3), name="流れの説明")
+            lx = last.site(2)[0]
+            v4.line(d, "read", (lx, top), (lx, last.site(2)[1]), tail=False)
+            del box
+    return d
+
+
+def fragment(d, start_id):
+    """まとまりの直下に入れる XML（外側のまとまりの殻を外した物）と、使った id の数を返す。"""
+    xml = d.anchor_xml(start_id)
+    xml = xml[xml.index("<xdr:grpSp>"):xml.rindex("</xdr:grpSp>")]
+    inner = xml[xml.index("</xdr:grpSpPr>") + len("</xdr:grpSpPr>"):]
+    return inner, d.count + 2 + d._gcount
+
+
+def rework(xml, key, next_id):
+    m = re.search(r'<xdr:cNvPr id="\d+" name="[^"]*" descr="xdraw:(own5|merge)' + key + '"', xml)
+    if not m:
+        print(f"  パターン{key}: まとまりが見つからない（飛ばす）")
+        return xml, next_id
+    start = xml.rindex("<xdr:grpSp>", 0, m.start())
+    kids, end = children(xml, start)
+    geo = {"cols": [], "num_x": {}}
+    drop, numbers = [], []
+    names = {"/gsd-new-project": "np", "/gsd-discuss-phase": "discuss", "/gsd-plan-phase": "plan",
+             "/gsd-execute-phase": "execute", "/gsd-verify-work": "verify"}
+    for a, b in kids:
+        name, x, y, w, h, text = info(xml[a:b])
+        if name in names:
+            geo["cols"].append((names[name], x, w))
+        elif name == "メインエージェント":
+            geo["bar_bottom"] = y + h
+        elif name.startswith("このコマンドで"):
+            geo["can_top"] = y
+        elif name == "番号":
+            numbers.append((x, y))
+        if DROP.match(name) and not (name == "読む" and w > 1):   # 横向きの「読む」は、左の列への線なので残す
+            drop.append((a, b, name, text))
+    geo["cols"].sort(key=lambda c: c[1])
+    geo["num_y"] = min(y for _, y in numbers)          # コマンドの線の横の番号（上の段）
+    for cmd, cx, cw in geo["cols"]:                     # 番号の横位置は、前の図の位置をそのまま使う
+        xs = [x for x, y in numbers if abs(y - geo["num_y"]) < 1 and cx <= x <= cx + cw]
+        geo["num_x"][cmd] = xs[0] if xs else cx + cw / 2 + 4
+    d = draw(key, geo)
+    inner, used = fragment(d, next_id)
+    out, pos = [], start
+    for a, b, _, _ in drop:
+        out.append(xml[pos:a])
+        pos = b
+    out.append(xml[pos:end])
+    print(f"  パターン{key}: 外した図形 {len(drop)} 個、描いた図形 {d.count} 個")
+    return xml[:start] + "".join(out) + inner + xml[end:], next_id + used
+
+
+def main(src, dst):
+    with zipfile.ZipFile(src) as z:
+        xml = z.read(PART).decode("utf-8")
+        next_id = max(int(i) for i in re.findall(r'<xdr:cNvPr id="(\d+)"', xml)) + 1
+        for key in ("A", "B", "C", "D", "E", "3"):
+            xml, next_id = rework(xml, key, next_id)
+        with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
+            for it in z.infolist():
+                data = xml.encode("utf-8") if it.filename == PART else z.read(it.filename)
+                for old, new in WORDING.get(it.filename, []):
+                    count = data.count(old.encode("utf-8"))
+                    data = data.replace(old.encode("utf-8"), new.encode("utf-8"))
+                    print(f"  文の修正 {count} か所: {old}")
+                out.writestr(it, data)
+    print("書きました:", dst)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])
