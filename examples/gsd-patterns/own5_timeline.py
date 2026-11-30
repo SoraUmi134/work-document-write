@@ -314,7 +314,7 @@ FLOW = {
     "B": ("execute", "メインエージェント", "人と話す Claude"),
     "E": ("execute", "親（gsd-○○）", "GSD 標準"),
 }
-FLOW_TITLE = "skill の実行から、起動までの流れ（[1]→[2]）"
+FLOW_TITLE = "skill の実行から、起動までの流れ（<1>→<2>）"
 
 
 def flow_figure(d, x, top, w, FLOW_H, caller, caller_sub):
@@ -341,14 +341,14 @@ def flow_figure(d, x, top, w, FLOW_H, caller, caller_sub):
     o = node(2, "own-○○", "自作", bo.BLUE, bo.BLUE_LINE)
     v4.line(d, "read", (a, 3), (doc, 1))
     v4.line(d, "spawn", (doc, 3), (o, 1))
-    for k, mark in ((0, "[1]"), (1, "[2]")):
+    for k, mark in ((0, "<1>"), (1, "<2>")):
         d.text(at(k) + bw + gap / 2 - 7, row + bh / 2 - 14, 16, 12, mark, size=8, font=bo.YU, color=bo.INK, wrap="none",
                name="流れの説明の番号")
     # 説明は、3 つの下に分けず、枠の幅いっぱいの 2 行にする（列の下に成果物の帯を置くので、高さを抑える）
     cap_y = row + bh + 5
     d.text(x + 4, cap_y, w - 8, FLOW_H - (cap_y - top) - 2,
-           ["[1] skill を実行する。SKILL.md に「own-○○ で実行」と書いてある",
-            "[2] own-○○ が起動され、SKILL.md の本文を指示として受け取る"],
+           ["<1> skill を実行する。SKILL.md に「own-○○ で実行」と書いてある",
+            "<2> own-○○ が起動され、SKILL.md の本文を指示として受け取る"],
            size=8, font=bo.YU, color=bo.INK, name="流れの説明の文")
 
 
@@ -357,7 +357,8 @@ WORDING = {
     "xl/sharedStrings.xml": [("fork skill が自作サブエージェントを起動する", "Claude Code が自作サブエージェントを起動する"),
                              ("はじめに）図に出てくるサブエージェント（GSD に詳しくない人は、先にここを読む）",
                               "はじめに）GSD の標準の流れ。サブエージェントと、作るファイル（GSD に詳しくない人は、先にここを読む）")],
-    PART: [("呼ばれた fork skill が、自作サブエージェントを起動する。",
+    PART: [("その中から fork skill を呼んで自作サブエージェントを起動する。", "その中から fork skill で自作サブエージェントを起動する。"),
+           ("呼ばれた fork skill が、自作サブエージェントを起動する。",
             "skill に context: fork と agent: があるので、Claude Code が自作サブエージェントを起動する。")],
 }
 
@@ -877,20 +878,27 @@ def glossary(y0):
 
 
 def plain_bullets(xml):
-    """「ポイント）」の箱の箇条書きの ①②③ を「・」に変える（図形の通番の丸の数字と、取り違えないように。人の決定）。
+    """「ポイント）」の箱の箇条書きに、(1) (2) の通番を付ける（前は ①②③。図形の通番の丸の数字と取り違えるので変えた）。
 
-    変えるのは行の頭の記号だけ。文は変えない。"""
+    番号の無い箇条書きにはしない（人の決定）。(1) の形は、線の横の番号をやめたので空いている。
+    変えるのは行の頭の記号と、続きの行の字下げだけ。文は変えない。何度実行しても同じ結果になる。"""
     count = 0
 
     def fix(m):
         nonlocal count
         if 'name="吹き出し 要点"' not in m.group(0):
             return m.group(0)
-        new, n = re.subn(r"(<a:t>)[①-⑳] ", r"\1・ ", m.group(0))
-        count += n
+        n = [0]
+
+        def mark(g):
+            n[0] += 1
+            return f"{g.group(1)}({n[0]}) "
+        new = re.sub(r"(<a:t>)(?:[①-⑳]|・|\(\d+\)) ", mark, m.group(0))
+        new = re.sub(r"(<a:t>)\u3000 (?=\S)", "\\1\u3000\u3000", new)      # 続きの行は、(1) の幅に合わせて字下げする
+        count += n[0]
         return new
     xml = re.sub(r"<xdr:sp[ >].*?</xdr:sp>", fix, xml, flags=re.S)
-    print(f"  ポイントの箱の箇条書きの記号を変えた: {count} か所")
+    print(f"  ポイントの箱の箇条書きに (1) (2) を付けた: {count} か所")
     return xml
 
 
