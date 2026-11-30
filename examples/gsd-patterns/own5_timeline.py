@@ -408,21 +408,21 @@ def add_roles(xml, key):
 FLOW_COLS = [
     ("/gsd-new-project", "案件を始める", 270, [
         ("gsd", "gsd-roadmapper など", "要件をフェーズ（作業の区切り）に分け、ロードマップを作る", 1,
-         [("ROADMAP.md", "フェーズの一覧"), ("STATE.md", "今の進捗")], [])]),
+         [("ROADMAP.md", "作業を進める\n順番の一覧"), ("STATE.md", "今どこまで\n進んだかの記録")], [])]),
     ("/gsd-discuss-phase", "決め事を相談", 270, [
         ("gsd", "gsd-advisor-researcher", "決め事の選択肢を調べる（advisor モードの時だけ）。ファイルは作らない", 1, [], []),
-        ("main", "メインエージェント", "人と相談して、決め事をまとめる", 1, [("CONTEXT.md", "人と決めた事")], [])]),
+        ("main", "メインエージェント", "人と相談して、決め事をまとめる", 1, [("CONTEXT.md", "人と相談して\n決めた事のメモ")], [])]),
     ("/gsd-plan-phase", "計画書を書く", 420, [
-        ("gsd", "gsd-phase-researcher", "実装方法を調べる", 1, [("RESEARCH.md", "調査の結果")], ["CONTEXT.md"]),
-        ("gsd", "gsd-planner", "作業をタスクに分け、計画書を書く", 1, [("PLAN.md", "タスクと手順")], ["RESEARCH.md"]),
+        ("gsd", "gsd-phase-researcher", "実装方法を調べる", 1, [("RESEARCH.md", "どう作るかを\n調べたメモ")], ["CONTEXT.md"]),
+        ("gsd", "gsd-planner", "作業をタスクに分け、計画書を書く", 1, [("PLAN.md", "何をどの順番で\n作るかの計画書")], ["RESEARCH.md"]),
         ("gsd", "gsd-plan-checker", "計画書をチェックし、指摘を返す。ファイルは作らない", 1, [], ["PLAN.md"])]),
     ("/gsd-execute-phase", "作る", 470, [
         ("gsd", "gsd-executor", "タスクを実装し、タスクごとにコミットする", 2,
-         [("コード", "実装したソース"), ("SUMMARY.md", "作業の報告")], ["PLAN.md"]),
-        ("gsd", "gsd-verifier", "実装が目標を満たすかを検証する", 1, [("VERIFICATION.md", "検証の結果")], ["SUMMARY.md"])]),
+         [("コード", "実装したソース"), ("SUMMARY.md", "何を作ったかの報告")], ["PLAN.md"]),
+        ("gsd", "gsd-verifier", "実装が目標を満たすかを検証する", 1, [("VERIFICATION.md", "目標どおりに\n出来たかの確認")], ["SUMMARY.md"])]),
     ("/gsd-verify-work", "人が確認する", 268, [
-        ("main", "メインエージェント", "人に確認してもらい、結果を記録する", 1, [("UAT.md", "人の確認の結果")], []),
-        ("gsd", "gsd-debugger", "不具合の原因を調べる（報告があった時だけ）", 1, [("調査の記録", "不具合の原因")], ["UAT.md"])]),
+        ("main", "メインエージェント", "人に確認してもらい、結果を記録する", 1, [("UAT.md", "人が動かして\n確認した結果")], []),
+        ("gsd", "gsd-debugger", "不具合の原因を調べる（報告があった時だけ）", 1, [("調査の記録", "不具合の原因を\n調べたメモ")], ["UAT.md"])]),
 ]
 FLOW_LEGEND = [("cmd", "人のコマンドで、メインエージェントが動く"), ("spawn", "サブエージェントを起動する（呼び出す）"),
                ("file", "ファイルを作る・更新する（矢印の先がファイル）"), ("read", "読む（矢印の先のファイルを読む）"),
@@ -441,7 +441,7 @@ def glossary(y0):
     d = Drawing(tag="glossary", name="GSD の標準の流れ")
     total = sum(c[2] for c in FLOW_COLS) + 10 * (len(FLOW_COLS) - 1)
     v4.box(d, bo.FX, y0 + 66, total, 28, ["メインエージェント"], size=12, name="メインエージェント")
-    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 236, 46
+    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 236, 60
     docs, x = {}, bo.FX
     with d.group("コマンドごとの境目"):
         cx = bo.FX
@@ -465,19 +465,19 @@ def glossary(y0):
             if kind == "gsd":
                 v4.line(d, "spawn", (box.site(0)[0], bar_bottom), (box, 0))
             for r in reads:                             # 読む側から、読まれるファイルへ
-                v4.line(d, "read", (box, 2), (docs[r], 3))
+                v4.line(d, "read", (bx + 6, box_y + box_h), (docs[r], 3))   # 自分の書類を横切らないよう、箱の左下から
             pw = (w - 28 - 10 * (len(files) - 1)) / len(files) if files else 0
             for j, (f, about) in enumerate(files):      # ファイルは 1 つずつ、別の図形にする
                 px = bx + 14 + j * (pw + 10)
                 paper = d.shape(px, doc_y, pw, doc_h, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
-                                text=[[(f, {"bold": True, "size": 9})], [(about, {"size": 8})]], size=9, font=bo.YU,
+                                text=[[(f, {"bold": True, "size": 9})]] + [[(t, {"size": 8})] for t in about.split("\n")], size=9, font=bo.YU,
                                 color=bo.INK, ins=(2, 2, 2, 2), anchor="t", name="作るファイル " + f)
                 start = (box, 2) if len(files) == 1 else (paper.site(0)[0], box_y + box_h)
                 flow_line(d, "file", start, (paper, 0))
                 docs[f] = paper
             bx += w + 10
         x += cw + 10
-    ly = doc_y + doc_h + 22
+    ly = doc_y + doc_h + 12
     with d.group("凡例"):
         d.text(bo.FX, ly, 120, 18, "凡例", size=11, font=bo.UD, color=bo.INK, bold=True, name="凡例の見出し")
         for k, (kind, text) in enumerate(FLOW_LEGEND):
