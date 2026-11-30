@@ -51,7 +51,7 @@ SHEETS = ("1.自作サブエージェントを起動する方法", "2.パター�
 LAST_COL = 61                    # 帯を塗る右端の列（図の枠の右端）
 
 # ---- 図の骨組み -----------------------------------------------------------------------------
-FX, FW, FH = 45, 1516, 938
+FX, FW, FH = 45, 1516, 970
 POINT_H = 212                    # ポイントの箱の高さ
 BAR_X, BAR_W = 401, 1148
 CMDS = [("np", 401, 130, "/gsd-new-project", "案件を始める"), ("discuss", 543, 190, "/gsd-discuss-phase", "決め事を相談"),
@@ -194,7 +194,7 @@ PATTERNS = [
          cols=step_cols(True), note=NOTE_C,
          ),
     dict(key="D", auto_fig=("○ 使える", "指示を案件の CLAUDE.md で渡した検証では、起動されたGSD 標準のサブエージェント 8 体の全部が、自作の子を起動した。"),
-         auto=('○', '使える（起動された 8 体の全部が子を起動した）', '使える。指示を案件の CLAUDE.md で渡すと、起動された 8 体の全部が子を起動した。'), title="パターンD（GSD のGSD 標準のサブエージェントが、fork skill で自作の子を起動する）",
+         auto=('○', '使える（起動された 8 体の全部が子を起動した）', '使える。指示を案件の CLAUDE.md で渡すと、起動された 8 体の全部が子を起動した。'), title="パターンD（GSD 標準のサブエージェントが、fork skill で自作の子を起動する）",
          verdict="結果）△　置き換えではない。GSD 標準のサブエージェントは必ず動き、作業の一部を自作の子に任せる形。",
          setup=[OF(".claude/agents/own-○○.md", "自作のサブエージェント（子）の定義"),
                 OF(".claude/skills/own-○○/SKILL.md", "fork skill（context: fork・agent: own-○○）"),
@@ -246,7 +246,7 @@ POINTS = {
         "② 起動できるコマンド、追加と置き換えの形、置き換えられないサブエージェントは、パターンB と同じ。",
         "③ fork skill のファイルも、ユーザーが自分で .claude/skills/ に置く必要がある。",
         "　 Capability に skill を入れても、.claude/skills/ には配置されなかった（1.23.0 の実機）。",
-        "④ /gsd-autonomous では、plan:pre の fork skill が 2 回実行される。",
+        "④ /gsd-autonomous では、plan:pre の fork skill が 2 回実行され、自作サブエージェントも 2 回起動される。",
     ],
     "D": [
         "① この形は置き換えではない。GSD 標準のサブエージェントは必ず起動され、その中から fork skill を呼んで自作サブエージェントを起動する。",
@@ -271,12 +271,30 @@ POINTS = {
 for _p in PATTERNS:
     _p["points"] = POINTS[_p["key"]]
 
+AUTO_H = 160                     # /gsd-autonomous の箱の高さ
+AUTO_COMMON = ["/gsd-autonomous は、GSD が人に代わって、コマンドを順に呼ぶコマンド。",
+               "呼ぶのは、計画の /gsd-plan-phase と、実装の /gsd-execute-phase。"]
+AUTO_BODY = {
+    "A": ["実装では、人が入力する時と同じ /gsd-execute-phase が呼ばれるので、計画書の agent_hint がそのまま効く。",
+          "gsd-executor の代わりに、own-executor が起動される。"],
+    "B": ["計画と実装では、人が入力する時と同じコマンドが呼ばれるので、自作サブエージェントが起動される。",
+          "相談だけは /gsd-discuss-phase を呼ばず、自動の相談で済ませる。",
+          "そのため、discuss:pre・post の自作サブエージェントは起動されない。"],
+    "C": ["自作サブエージェントが起動される場所は、パターンB と同じ。",
+          "ただし、plan:pre の fork skill が 2 回実行され、自作サブエージェントも 2 回起動される。"],
+    "D": ["呼ばれたコマンドの中で、GSD 標準のサブエージェントが、自作サブエージェントを子として起動する。",
+          "指示を案件の CLAUDE.md で渡した検証では、起動された 8 体の全部が、子を起動した。"],
+    "E": ["自作サブエージェントが起動されるのは、実装の最後の verify:post の文だけ。",
+          "相談は /gsd-discuss-phase を呼ばず、自動の相談で済ませる。",
+          "そのため、discuss:pre・post の文は、メインエージェントに渡らない。"],
+}
+
 # ---- シート 2 の文 ---------------------------------------------------------------------------
 COMPARE_HEAD = [
     "【パターンA】\n計画書（PLAN.md）の agent_hint の欄に、自作のサブエージェントの名前を書く",
     "【パターンB】\ncapability.json の steps に、挿入する場所（plan:pre など）と自作のサブエージェント（ref.agent）を書く",
     "【パターンC】\ncapability.json の steps に、挿入する場所（plan:pre など）と fork skill（ref.skill）を書き、skill が自作を起動する",
-    "【パターンD】\nGSD のGSD 標準のサブエージェントに「fork skill を呼ぶ」指示を渡し、自作を子として起動させる",
+    "【パターンD】\nGSD 標準のサブエージェントに「fork skill を呼ぶ」指示を渡し、自作を子として起動させる",
     "【パターンE】\ncapability.json の contributions に、メインエージェント宛ての「自作を起動する」文を書く",
 ]
 COMPARE_ROWS = [
@@ -747,12 +765,6 @@ def figure(p, Y0):
         for _, cx, _, _, _ in CMDS[1:]:
             v4.line(d, "boundary", (cx - 6, Y0 + 8), (cx - 6, Y0 + 140), tail=False)
             v4.line(d, "boundary", (cx - 6, Y0 + 190), (cx - 6, Y0 + FH - POINT_H - 24), tail=False)
-    head, rest = p["auto_fig"]
-    color = MARK_COLOR[p["auto"][0]]
-    d.shape(FX + 22, Y0 + 10, 306, 68, "roundRect", fill="FFFFFF", line=color, lw=1.5, adj=12000, align="l",
-            text=[[("/gsd-autonomous（自動で進めるコマンド）: ", {"bold": True}), (head, {"bold": True, "color": color})],
-                  rest],
-            size=9, font=YU, color=INK, ins=(8, 3, 6, 3), name="autonomous で使えるか")
     numbers = iter(range(1, 40))
     for col in CMDS:
         draw_column(d, col, p["cols"].get(col[0], []), Y0, col[0] in p.get("side", ()), numbers)
@@ -771,7 +783,14 @@ def figure(p, Y0):
     d.shape(FX + 372, Y0 + FH - POINT_H - 16, FW - 392, POINT_H, "rect", fill=POINT_FILL, line=POINT_LINE, lw=1, text=text, size=11,
             font="Meiryo", color="000000", align="l", anchor="t", ins=(8, 5, 8, 5), name="吹き出し 要点")
     # この方法が公式ドキュメントのどこに書かれているか（凡例の下、ポイントの箱の左）
-    doc_refs.ref_box(d, FX + 22, Y0 + FH - 16 - doc_refs.height(p["key"]), 336, p["key"])
+    ref_top = Y0 + FH - 16 - doc_refs.height(p["key"])
+    doc_refs.ref_box(d, FX + 22, ref_top, 336, p["key"])
+    # /gsd-autonomous で使えるか（公式ドキュメントの箱の上）
+    color = MARK_COLOR[p["auto"][0]]
+    d.shape(FX + 22, ref_top - 10 - AUTO_H, 336, AUTO_H, "roundRect", fill="FFFFFF", line=color, lw=1.5, adj=6000,
+            align="l", anchor="t", size=9, font=YU, color=INK, ins=(8, 5, 6, 3), name="autonomous で使えるか",
+            text=[[("/gsd-autonomous（自動で進めるコマンド）で使えるか", {"bold": True})],
+                  [(p["auto_fig"][0], {"bold": True, "color": color, "size": 10})]] + AUTO_COMMON + AUTO_BODY[p["key"]])
     return d
 
 
