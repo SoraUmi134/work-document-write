@@ -83,6 +83,18 @@ def NONE(text):
     return dict(kind="none", name=text, sub=None)
 
 
+def TXT(text):
+    """箱にしない説明の文（何も起動されない列に、起動されない事を書く）。"""
+    return dict(kind="text", name=text, sub=None)
+
+
+# どのパターンでも、GSD 標準のサブエージェントが起動される列は、置き換えられなくても箱を描く。
+# 何も描かないと、そこに意図があるように読まれる（利用者の指摘）。起動されない列は、文字で 1 文書く
+NP_GSD = "gsd-roadmapper など"   # /gsd-new-project で起動される（gsd-project-researcher・gsd-research-synthesizer も）
+DISCUSS_TXT = TXT("このコマンドは、通常のモードでは、GSD 標準のサブエージェントを起動しない。"
+                  "advisor・assumptions のモードの時だけ起動する。")
+
+
 def GF(path, *lines):
     """setup が配置する物のうち、GSD が扱う設定ファイル（緑）。"""
     return ("gsd", path, list(lines))
@@ -117,7 +129,8 @@ def step_cols(fork):
 
     fork が真なら、step が fork skill を呼び、skill が自作を子として起動する（パターンC）。"""
     return {
-        "discuss": own_item("own-discuss", "追加: discuss:pre の step", fork),
+        "np": [G(NP_GSD, "置き換えも追加もできない")],
+        "discuss": own_item("own-discuss", "追加: discuss:pre の step", fork) + [DISCUSS_TXT],
         "plan": own_item("own-researcher", "置き換え: plan:pre の step", fork) + [
             OFF("gsd-phase-researcher", "config.json でオフにした"), G("gsd-planner", "オフにできない（必ず動く）")],
         "execute": own_item("own-execute", "追加: execute:pre の step", fork) + [
@@ -185,7 +198,9 @@ PATTERNS = [
          auto=('○',), title="パターンA（計画書の agent_hint で、gsd-executor を自作サブエージェントに置き換える）",
          setup=[OF(".claude/agents/own-executor.md", "自作のサブエージェントの定義"),
                 GF(CAP_JSON, "contributions に、gsd-planner への指示:", "「計画書に agent_hint: own-executor を書く」")],
-         cols={"plan": [G("gsd-planner", doc=["計画書 PLAN.md", "agent_hint: own-executor"])],
+         cols={"np": [G(NP_GSD, "置き換わらない")],
+               "discuss": [DISCUSS_TXT],
+               "plan": [G("gsd-planner", doc=["計画書 PLAN.md", "agent_hint: own-executor"])],
                "execute": [O("own-executor", "gsd-executor の代わりに起動される"), OFF("gsd-executor", "agent_hint で own-executor に振り分け"),
                            G("gsd-verifier", "置き換わらない")],
                "verify": [G("gsd-debugger など", "置き換わらない")]},
@@ -221,7 +236,9 @@ PATTERNS = [
                    *small('"discuss:pre" 「ここで own-discuss を起動する」',
                           '"verify:post" 「ここで own-verify を起動する」',
                           '"verify:pre" 「gsd-debugger の代わりに own-debugger を起動する」'))],
-         cols={"discuss": [O("own-discuss", "追加: discuss:pre の文")],
+         cols={"np": [G(NP_GSD, "置き換えも追加もできない")],
+               "discuss": [O("own-discuss", "追加: discuss:pre の文"), DISCUSS_TXT],
+               "plan": [G("gsd-planner", "前後に文を入れられない（必ず動く）")],
                "execute": [G("gsd-executor", "前後に文を入れられない（必ず動く）"),
                            O("own-verify", "追加: 最後の verify:post の文")],
                "verify": [O("own-debugger", "置き換え: verify:pre の文"), OFF("gsd-debugger", "文で own-debugger に置き換え"),
@@ -667,6 +684,12 @@ def draw_column(d, col, items, Y0, side, numbers):
     ax = chev.site(2)[0]
     v4.line(d, "cmd", (chev, 2), (ax, Y0 + 144))
     v4.number(d, ax + 4, Y0 + 108, f"({next(numbers)})")
+    notes = [it["name"] for it in items if it["kind"] == "text"]
+    items = [it for it in items if it["kind"] != "text"]
+    if notes:
+        rows = 0 if not items else (1 if len(items) == 1 or side else len(items))
+        d.text(cx + 12, Y0 + ITEM_TOP + rows * (ITEM_H + ITEM_GAP), cw - 24, 64, notes[0], size=9, font=YU, color=SUB,
+               name="列の説明の文")
     spawned = [it for it in items if it["kind"] in ("gsd", "own", "skill")]
     if not items:
         return
