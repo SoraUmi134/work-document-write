@@ -162,8 +162,8 @@ def post(cmd):
 
 
 CALL = "Skill の道具で呼ぶ"
-PROMPT = ("read", "作業の指示書")          # 起動された自作サブエージェントが、SKILL.md の本文を依頼文として受け取る
-BY_FORK = "Claude Code が起動"
+BY_FORK = "skill の指示で起動"
+BY_SKILL = ("spawn", "この指示で起動")   # SKILL.md に「own-○○ で実行する」と書いてあるので、自作サブエージェントが起動される
 NOTE_DISCUSS = bo.DISCUSS_TXT["name"]
 
 
@@ -171,9 +171,9 @@ def step_slots(fork):
     def slot(tag, name, role, sub, *more):
         if not fork:
             return S(tag, O(name, sub, role=role), *more)
-        # fork skill が起動するように描かない（人の指摘）。メインが skill を呼ぶと、Claude Code が自作を起動する
-        return S(tag, O(name, BY_FORK, role=role), SK("gsd-" + name + "/\nSKILL.md", None), *more,
-                 call="skill 経由で起動", links={0: PROMPT})
+        # 起きる順に描く（人の指摘）。メインが skill を実行する → SKILL.md の指示で、自作サブエージェントが起動される
+        return S(tag, SK("gsd-" + name + "/\nSKILL.md", None), O(name, BY_FORK, role=role), *more,
+                 by="read", call="skill を実行", links={0: BY_SKILL})
 
     return {
         "np": [S(BODY, G(bo.NP_GSD, "置き換えも追加もできない"))],
@@ -188,12 +188,12 @@ def step_slots(fork):
     }
 
 
-def child(parent, name, role, sub="skill 経由で、子を起動する", files=None):
-    """親（GSD 標準）が子（自作）を呼ぶ。上から、親 → 子 → 子の結果 → fork skill のファイル → 親が作るファイル。"""
+def child(parent, name, role, sub="skill を実行して、子を起動する", files=None):
+    """親（GSD 標準）が子（自作）を呼ぶ。起きる順に、上から、親 → SKILL.md → 子 → 親が作るファイル。"""
     kw = {} if files is None else {"files": files}
-    slot = S(BODY, G(parent, sub, late=True, **kw), O(name, "Claude Code が、親の子として起動", role=role),
-             SK(name + "/SKILL.md", None),
-             links={0: ("spawn", "skill 経由で起動"), 1: PROMPT})
+    slot = S(BODY, G(parent, sub, late=True, **kw), SK(name + "/SKILL.md", None),
+             O(name, "親の子として起動", role=role),
+             links={0: ("read", "skill を実行"), 1: BY_SKILL})
     return [slot]
 
 
@@ -246,41 +246,41 @@ FLOW = {
     "B": ("execute", "メインエージェント", "人と話す Claude"),
     "E": ("execute", "親（gsd-○○）", "GSD 標準"),
 }
-FLOW_TITLE = "「skill 経由で起動」の流れ（①→②→③）"
+FLOW_TITLE = "skill の実行から、起動までの流れ（①→②）"
 
 
 def flow_figure(d, x, top, w, FLOW_H, caller, caller_sub):
-    """呼ぶ側 → Claude Code → 自作サブエージェント。SKILL.md は、Claude Code が読む指示書として下に置く。"""
+    """呼ぶ側 → SKILL.md → 自作サブエージェント。本体の図の積みと同じ順に、3 つを横に並べる。"""
     d.shape(x, top, w, FLOW_H, "rect", fill=None, line="7F7F7F", lw=0.75, name="流れの説明の枠")
     d.text(x + 6, top + 3, w - 12, 13, FLOW_TITLE, size=8.5, font=bo.YU, color=bo.INK, bold=True, wrap="none",
            name="流れの説明の見出し")
-    bw, gap = (w - 12 - 2 * 22) / 3, 22
-    row, bh = top + 24, 38
+    gap = 30
+    bw = (w - 12 - 2 * gap) / 3
+    row, bh = top + 26, 40
+
+    def at(k):
+        return x + 6 + k * (bw + gap)
 
     def node(k, name, sub, fill, line):
-        return d.shape(x + 6 + k * (bw + gap), row, bw, bh, "roundRect", fill=fill, line=line, lw=0.75, adj=8000,
+        return d.shape(at(k), row, bw, bh, "roundRect", fill=fill, line=line, lw=0.75, adj=8000,
                        text=[[(name, {"bold": True, "size": 7.5})], [(sub, {"size": 7, "color": bo.SUB})]], size=8,
                        font=bo.YU, color=bo.INK, ins=(0, 1, 0, 1), name="流れの説明 " + name)
 
     a = node(0, caller, caller_sub, bo.GREEN, bo.GREEN_LINE)
-    c = node(1, "Claude Code", "実行する仕組み", "FFFFFF", "7F7F7F")
-    o = node(2, "own-○○", "自作サブエージェント", bo.BLUE, bo.BLUE_LINE)
-    v4.line(d, "spawn", (a, 3), (c, 1))
-    v4.line(d, "spawn", (c, 3), (o, 1))
-    for k, mark in ((0, "①"), (1, "③")):
-        d.text(x + 6 + bw + k * (bw + gap) + 5, row - 1, 14, 12, mark, size=8, font=bo.YU, color=bo.INK, wrap="none",
-               name="流れの説明の番号")
-    cap_y, cap_h = row + bh + 14, FLOW_H - (24 + bh + 14) - 6
-    doc = v4.box(d, x + 6 + bw + gap, cap_y, bw, cap_h, [[("SKILL.md", {"bold": True, "size": 8})],
-                                                         [("作業の指示書", {"size": 7.5})],
-                                                         [("「own-○○ で実行」と記載", {"size": 7.5})]],
+    doc = v4.box(d, at(1), row, bw, bh, [[("SKILL.md", {"bold": True, "size": 8})], [("作業の指示書", {"size": 7.5})]],
                  fill=bo.BLUE, line=bo.BLUE_LINE, size=8, name="流れの説明 SKILL.md", prst="flowChartDocument",
                  dash="dash", anchor="t")
-    v4.line(d, "read", (c, 2), (doc, 0))
-    d.text(doc.site(0)[0] + 4, row + bh + 1, 40, 12, "② 読む", size=8, font=bo.YU, color=bo.INK, wrap="none", name="流れの説明の番号")
-    for k, text in ((0, "① skill の実行を頼む"), (2, "③ 起動される。② で読んだ SKILL.md の本文を、作業の指示として受け取る")):
-        d.text(x + 6 + k * (bw + gap), cap_y, bw, cap_h, text, size=8, font=bo.YU, color=bo.INK, name="流れの説明の文")
-
+    o = node(2, "own-○○", "自作", bo.BLUE, bo.BLUE_LINE)
+    v4.line(d, "read", (a, 3), (doc, 1))
+    v4.line(d, "spawn", (doc, 3), (o, 1))
+    for k, mark in ((0, "①"), (1, "②")):
+        d.text(at(k) + bw + gap / 2 - 6, row + bh / 2 - 14, 14, 12, mark, size=8, font=bo.YU, color=bo.INK, wrap="none",
+               name="流れの説明の番号")
+    cap_y = row + bh + 8
+    cap_h = FLOW_H - (cap_y - top) - 4
+    for k, text in ((0, "① skill を実行する"), (1, "「own-○○ で実行する」と書いてある"),
+                    (2, "② 起動され、SKILL.md の本文を作業の指示として受け取る")):
+        d.text(at(k) - 4, cap_y, bw + 8, cap_h, text, size=8, font=bo.YU, color=bo.INK, name="流れの説明の文")
 
 
 # fork skill が自作サブエージェントを起動する、と読める文の修正（題・比較表の見出し・ポイントの箱）。起動するのは Claude Code
@@ -341,7 +341,7 @@ def item(d, it, x, y, w, box_h=BOX_H, skill_h=None):
                        font=bo.YU, color=bo.INK, ins=(4, 2, 4, 2), anchor="t", name="計画書"), 56
     head, fill, line = {"gsd": ("GSD のサブエージェント", bo.GREEN, bo.GREEN_LINE),
                         "own": ("自作のサブエージェント", bo.BLUE, bo.BLUE_LINE),
-                        "skill": ("fork skill のファイル", bo.BLUE, bo.BLUE_LINE),
+                        "skill": ("skill（作業の指示書）", bo.BLUE, bo.BLUE_LINE),
                         "mskill": ("独自の skill", bo.BLUE, bo.BLUE_LINE)}[kind]
     file = kind in ("skill", "mskill")
     lines = [[(head, {"size": head_size(w), "color": bo.SUB})]]
@@ -440,7 +440,7 @@ def draw(key, geo):
             bottom = bottoms[0]                         # 流れの箱は、fork skill の列の下に置く
             _, caller, caller_sub = FLOW[key]
             top = bottom + 16
-            flow_figure(d, cx + 6, top, cw - 12, min(170, can_top - 12 - top), caller, caller_sub)
+            flow_figure(d, cx + 6, top, cw - 12, min(134, can_top - 12 - top), caller, caller_sub)
     if "legend" in geo:
         legend_file(d, *geo["legend"])
     return d
@@ -518,7 +518,7 @@ def rework(xml, key, next_id):
     start = xml.rindex("<xdr:grpSp>", 0, m.start())
     kids, end = children(xml, start)
     geo = {"cols": [], "num_x": {}}
-    drop, numbers, recolor = [], [], None
+    drop, numbers, recolor, across = [], [], None, []
     names = {"/gsd-new-project": "np", "/gsd-discuss-phase": "discuss", "/gsd-plan-phase": "plan",
              "/gsd-execute-phase": "execute", "/gsd-verify-work": "verify"}
     for a, b in kids:
@@ -535,9 +535,13 @@ def rework(xml, key, next_id):
             recolor = (a, b, new)
         elif name == "番号":
             numbers.append((x, y))
-        if DROP.match(name) and not (name == "読む" and w > 1 and h <= 1):   # 真横の「読む」は、左の列への線なので残す
+        if DROP.match(name) and not (name == "読む" and w > 1 and h <= 1):
             drop.append((a, b, name, text))
+        elif name == "読む":                             # 真横の「読む」
+            across.append((a, b, name, text, x))
     geo["cols"].sort(key=lambda c: c[1])
+    # 真横の「読む」のうち、左の列への線（人の図）は残す。コマンドの列の中の物（流れの説明の線）は、描き直すので外す
+    drop += [t[:4] for t in across if t[4] >= geo["cols"][0][1]]
     geo["num_y"] = min(y for _, y in numbers)          # コマンドの線の横の番号（上の段）
     for cmd, cx, cw in geo["cols"]:                     # 番号の横位置は、前の図の位置をそのまま使う
         xs = [x for x, y in numbers if abs(y - geo["num_y"]) < 1 and cx <= x <= cx + cw]
