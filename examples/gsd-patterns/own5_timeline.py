@@ -29,7 +29,8 @@ v4 = bo.v4
 PART = "xl/drawings/drawing1.xml"
 EMU = 12700
 BOX_H, GHOST_H, TAG_H = 70, 58, 26
-BOX_HS = {"E": 60}                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
+BOX_HS = {"E": 60}
+SKILL_HS = {"E": 34}              # 親の書類を一番下に置くので、fork skill の書類を低くする                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
 TAG_TOP, BOX_TOP = 49, 80          # メインエージェントの下端からの距離
 LINK_GAP = 28                      # fork skill と、起動されるサブエージェントの間
 
@@ -87,15 +88,18 @@ PAPER_H, PAPER_GAP = 24, 12
 def files_of(it):
     if it.get("nofile") or it["kind"] in ("off", "doc", "skill"):
         return []
+    if "files" in it:
+        return it["files"]
     if it["kind"] == "gsd":
         return next((v for k, v in GSD_FILES.items() if it["name"].startswith(k)), [])
     return OWN_FILES.get(it.get("role"), [])
 
 
-def papers(d, x, y, w, files, linked):
+def papers(d, x, y, w, files, linked, arrow=True):
     """箱の下（y は箱の下端）に、作るファイルを 1 つずつ紫の書類で描く。下端の y を返す。
 
-    linked は、箱の下に次の物への線がある時。線を左に寄せるので、書類は右に寄せる。"""
+    linked は、箱の下に次の物への線がある時。線を左に寄せるので、書類は右に寄せる。描いた書類も返す。"""
+    made = []
     px, total = (x + w * 0.3, w * 0.7) if linked else (x + 8, w - 16)
     side = (total - 6 * (len(files) - 1)) / len(files)
     wide = side >= 58                                   # 横に並ばない時は、縦に積む
@@ -105,9 +109,10 @@ def papers(d, x, y, w, files, linked):
         paper = d.shape(fx, fy, fw, PAPER_H, "flowChartDocument", fill=FILE_FILL, line=FILE_LINE, lw=1,
                         text=[[(f, {"bold": True, "size": 8})]], size=8, font=bo.YU, color=bo.INK, ins=(1, 1, 1, 1),
                         anchor="t", name="作るファイル " + f)
-        if wide or j == 0:
+        made.append(paper)
+        if arrow and (wide or j == 0):
             d.connector((paper.site(0)[0], y), (paper, 0), color=FILE_LINE, lw=1.5, name="書く")
-    return top + PAPER_H if wide else top + len(files) * (PAPER_H + 4) - 4
+    return (top + PAPER_H if wide else top + len(files) * (PAPER_H + 4) - 4), made
 
 
 def legend_file(d, x, y, arrow=True):
@@ -183,9 +188,10 @@ def step_slots(fork):
     }
 
 
-def child(parent, name, role, sub="指示に従い、fork skill を呼ぶ"):
-    return [S(BODY, G(parent, sub), O(name, "Claude Code が、親の子として起動", role=role, nofile=True),
-              SK(name + "/SKILL.md", "context: fork・agent: " + name),
+def child(parent, name, role, made, sub="指示に従い、fork skill を呼ぶ", **parent_kw):
+    """親（GSD 標準）が子（自作）を呼ぶ。子の書類は子の下に、親の書類は一番下に描く（子の結果を受け取ってから作るため）。"""
+    return [S(BODY, G(parent, sub, late=True, **parent_kw), O(name, "Claude Code が、親の子として起動", role=role, files=[made]),
+              SK(name + "/SKILL.md", None),            # context: fork と agent: は、左の列に書いてある
               links={0: ("spawn", "fork skill を呼ぶ"), 1: PROMPT})]
 
 
@@ -212,11 +218,12 @@ SLOTS = {
         "verify": [S(BODY, G("gsd-debugger など", "置き換わらない"))],
     },
     "E": {
-        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS),
-        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "advisor モードの時だけ起動"),
-        "plan": child("gsd-planner", "own-plan", READ_MOCK),
-        "execute": child("gsd-executor", "own-execute", BUILD),
-        "verify": child("gsd-debugger", "own-verify", COMPARE, "不具合の報告で起動"),
+        "np": child("gsd-roadmapper", "own-roadmap", LIST_SCREENS, "画面の一覧（親に返す）"),
+        "discuss": child("gsd-advisor-researcher", "own-discuss", "モックの該当の画面を調べる", "調べた結果（親に返す）",
+                         "advisor モードの時だけ起動"),
+        "plan": child("gsd-planner", "own-plan", READ_MOCK, "読み取り結果（親に返す）"),
+        "execute": child("gsd-executor", "own-execute", BUILD, "コード", files=["SUMMARY.md"]),
+        "verify": child("gsd-debugger", "own-verify", COMPARE, "見比べた結果（親に返す）", "不具合の報告で起動"),
     },
     "3": {
         "np": [S(BODY, G(bo.NP_GSD, "step を入れられない"))],
@@ -242,7 +249,7 @@ FLOW = {
     "E": ("execute", "fork skill で、自作サブエージェントが起動される流れ", [
         "1. 親（GSD 標準のサブエージェント）が、Skill の道具で own-○○ を呼ぶ。",
         "2. Claude Code が、own-○○ を親の子として起動する。",
-        "起動するのは Claude Code。メインエージェントは関わらない。"]),
+        "3. 親が、子の結果を受け取ってから、ファイルを作る（紫の線）。"]),
 }
 
 # fork skill が自作サブエージェントを起動する、と読める文の修正（題・比較表の見出し・ポイントの箱）。起動するのは Claude Code
@@ -290,7 +297,7 @@ def head_size(w):
     return 7 if w < 125 else 8
 
 
-def item(d, it, x, y, w, box_h=BOX_H):
+def item(d, it, x, y, w, box_h=BOX_H, skill_h=None):
     kind, name, sub = it["kind"], it["name"], it.get("sub")
     if kind == "off":
         texts = [t for t in (name, role_of(name), sub, "（起動されない）") if t]
@@ -316,6 +323,7 @@ def item(d, it, x, y, w, box_h=BOX_H):
     plain = name.replace("\n", "")
     if file:
         label = "fork skill " if kind == "skill" else "独自の skill "
+        box_h = skill_h or box_h
         return v4.box(d, x, y, w, box_h, lines, fill=fill, line=line, size=10, name=label + plain,
                       prst="flowChartDocument", dash="dash", anchor="t"), box_h
     return v4.box(d, x, y, w, box_h, lines, fill=fill, line=line, size=10, name="サブエージェント " + plain), box_h
@@ -325,7 +333,7 @@ def side_text(d, x, y, text):
     d.text(x, y, 120, 12, text, size=8, font=bo.YU, color=bo.SUB, wrap="none", name="線の横の文字")
 
 
-def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H):
+def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H, skill_h=None):
     """1 つの場所を描く。上から、札 → 起動される物。一番下の y と、描いた箱を返す。"""
     tag, ax = None, x + w / 2
     if slot["tag"]:
@@ -337,14 +345,14 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H):
     v4.number(d, ax + 4, bar_bottom + 4, f"({number})")
     if slot["call"]:
         side_text(d, ax + 5, bar_bottom + 33, slot["call"])
-    y, prev, shapes, had_paper = bar_bottom + BOX_TOP, None, [], False
+    y, prev, shapes, had_paper, late, made = bar_bottom + BOX_TOP, None, [], False, None, []
     for k, it in enumerate(slot["stack"]):
         link = slot["links"].get(k - 1) if prev is not None else None
         if link:                                        # 上の物が、下の物を起動する・読む
             y += 8 if had_paper else LINK_GAP - 8
         elif prev is not None and it["kind"] == "doc":
             y += 16
-        s, h = item(d, it, x, y, w, box_h)
+        s, h = item(d, it, x, y, w, box_h, skill_h)
         if prev is None and tag is None:                # 札の無い物（GSD 標準）は、メインエージェントから箱へ直に引く
             v4.line(d, slot["by"], (ax, bar_bottom), (s, 0))
         if link and had_paper:                          # 書類を右に置いたので、線は左に寄せる
@@ -359,10 +367,25 @@ def draw_slot(d, slot, x, w, bar_bottom, number, box_h=BOX_H):
         shapes.append(s)
         prev, y = s, y + h + 8
         files = files_of(it)
+        if files and it.get("late"):                    # 子の結果を受け取ってから作る書類は、一番下に描く
+            late, files = (s, files), []
         had_paper = bool(files)
         if files:
-            y = papers(d, x, y - 8, w, files, k in slot["links"]) + 8
-    return y - 8, shapes
+            y, ps = papers(d, x, y - 8, w, files, k in slot["links"])
+            y += 8
+            made.append(ps)
+        else:
+            made.append([])
+    if late:
+        parent, files = late
+        y, ps = papers(d, x, y - 12, w, files, False, arrow=False)
+        y += 8
+        made[0] = ps
+        rx, (_, sy), (_, py) = x + w + 5, parent.site(3), ps[-1].site(3)   # 親の右から、下の書類の右へ回す線
+        d.connector((parent, 3), (rx, sy), color=FILE_LINE, lw=1.5, tail=False, name="書く")
+        d.connector((rx, sy), (rx, py), color=FILE_LINE, lw=1.5, tail=False, name="書く")
+        d.connector((rx, py), (ps[-1], 3), color=FILE_LINE, lw=1.5, name="書く")
+    return y - 8, shapes, made
 
 
 def draw(key, geo):
@@ -376,25 +399,33 @@ def draw(key, geo):
         slots = SLOTS[key].get(cmd, [])
         count = len(slots)
         w = min(190, cw - 24) if count <= 1 else (cw - 12 * (count + 1)) / count
-        bottom, drawn = bar_bottom + 40, []
+        bottom, drawn, made, bottoms = bar_bottom + 40, [], [], []
         for k, slot in enumerate(slots):
             x = cx + (cw - w) / 2 if count == 1 else cx + 12 + k * (w + 12)
             n += 1
-            b, shapes = draw_slot(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H))
+            b, shapes, ps = draw_slot(d, slot, x, w, bar_bottom, n, BOX_HS.get(key, BOX_H), SKILL_HS.get(key))
             bottom = max(bottom, b)
+            bottoms.append(b)
             drawn.append(shapes)
+            made.append(ps)
+        for k in range(1, len(slots)):                  # 隣の物が作ったファイルを読む（何のために起動するかを示す）
+            a, b = slots[k - 1]["stack"][0], slots[k]["stack"][0]
+            if made[k - 1][0] and (a["kind"] == "gsd") != (b["kind"] == "gsd"):
+                reader = drawn[k][0]
+                v4.line(d, "read", (reader.site(1)[0] + 6, reader.site(2)[1]), (made[k - 1][0][0], 3))
         if cmd in NOTES.get(key, []):
             d.text(cx + 12, bottom + 12, cw - 24, 64, NOTE_DISCUSS, size=9, font=bo.YU, color=bo.SUB, name="列の説明の文")
         if key in FLOW and FLOW[key][0] == cmd:
-            bottom = drawn[0][-1].site(2)[1]            # 流れの箱は、fork skill の列の下に置く
+            bottom = bottoms[0]                         # 流れの箱は、fork skill の列の下に置く
             _, title, lines = FLOW[key]
-            top = bottom + 8
+            top = bottom + 5
             last = drawn[0][-1]
-            box = d.shape(cx + 6, top, cw - 12, can_top - 4 - top, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75,
+            box = d.shape(cx + 6, top, cw - 12, can_top - 3 - top, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75,
                           text=[[(title, {"bold": True, "size": 9})]] + lines, size=8, font=bo.YU, color=bo.INK,
                           align="l", anchor="t", ins=(6, 4, 6, 3), name="流れの説明")
-            lx = last.site(2)[0]
-            v4.line(d, "read", (lx, top), (lx, last.site(2)[1]), tail=False)
+            if bottoms[0] - last.site(2)[1] < 20:       # 間に書類がある時は、つなぐ線を引かない
+                lx = last.site(2)[0]
+                v4.line(d, "read", (lx, top), (lx, last.site(2)[1]), tail=False)
             del box
     if "legend" in geo:
         legend_file(d, *geo["legend"], arrow=not geo["legend_has_line"])
@@ -504,7 +535,7 @@ def add_files12(xml, key, next_id):
         for a, b, n2, x2, y2, w2, h2, _ in els:         # 箱から「渡す物」への、前の縦の読む線
             if n2 == "読む" and w2 <= 1 and x <= x2 <= x + w and y2 >= y + h - 1:
                 edits.append((a, b, ""))
-        bottom = papers(d, x, y + h, w, files, bool(give)) if files else y + h
+        bottom = papers(d, x, y + h, w, files, bool(give))[0] if files else y + h
         if give:
             a, b, top = give[0], give[1], bottom + 14 if files else y + h + 24
             el = xml[a:b]
