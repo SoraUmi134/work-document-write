@@ -9,7 +9,10 @@
 - 置き換えで起動されなくなった GSD 標準のサブエージェントは、置き換えた物の下に灰の点線で描く（同じ場所なので縦）
 - fork skill は、誰が呼び、誰が自作サブエージェントを起動するかを、線の横の文字と流れの箱で書く
 
-使い方: python3 own5_timeline.py 入力.xlsx 出力.xlsx
+- GSD 標準のサブエージェントの箱に、役割を 1 行書く（GSD に詳しくない人が読むため）。パターン1・2 の箱にも追加する
+- --glossary-row N を付けると、N 行目から「図に出てくるサブエージェント」の一覧を描く（先に Excel で行を空けておく）
+
+使い方: python3 own5_timeline.py 入力.xlsx 出力.xlsx [--glossary-row N]
 """
 import os
 import re
@@ -20,17 +23,60 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "skills", "excel-figure", "scripts"))
 import build_own5 as bo  # noqa: E402
-from xdraw import Drawing  # noqa: E402
+from xdraw import Drawing, measure_grid, write_into  # noqa: E402
 
 v4 = bo.v4
 PART = "xl/drawings/drawing1.xml"
 EMU = 12700
-BOX_H, GHOST_H, TAG_H = 70, 50, 26
+BOX_H, GHOST_H, TAG_H = 70, 58, 26
 BOX_HS = {"E": 60}                # 3 段に積むパターンは、箱を低くして、流れの説明の場所を空ける
 TAG_TOP, BOX_TOP = 49, 80          # メインエージェントの下端からの距離
 LINK_GAP = 28                      # fork skill と、起動されるサブエージェントの間
 
 G, O, OFF = bo.G, bo.O, bo.OFF
+
+# GSD 標準のサブエージェントの役割（箱の中の 1 行）。出どころは gsd-core v1.23.0 の agents/*.md の description
+ROLE = {
+    "gsd-roadmapper": "ロードマップを作る",
+    "gsd-advisor-researcher": "決め事の選択肢を調べる",
+    "gsd-phase-researcher": "実装方法を調べる",
+    "gsd-planner": "計画書 PLAN.md を書く",
+    "gsd-executor": "実装してコミットする",
+    "gsd-verifier": "実装を検証する",
+    "gsd-debugger": "不具合の原因を調べる",
+}
+
+
+def role_of(name):
+    return next((v for k, v in ROLE.items() if name.startswith(k)), None)
+
+
+# 一覧の行: コマンド, サブエージェント, 何をするか, 作る・更新するファイル
+GLOSSARY = [
+    ("/gsd-new-project\n案件を始める", "gsd-roadmapper など",
+     "案件の内容を調べ、要件をフェーズ（作業の区切り）に分けたロードマップを作る。",
+     ".planning/research/ の調査結果、ROADMAP.md、STATE.md"),
+    ("/gsd-discuss-phase\n決め事を相談", "gsd-advisor-researcher",
+     "決め事 1 つについて選択肢を調べ、比較の表をメインエージェントに返す。advisor モードの時だけ起動される。\n"
+     "通常のモードでは、サブエージェントは起動されず、メインエージェントが人と相談する。",
+     "作らない（相談の結果は、メインエージェントが CONTEXT.md に書く）"),
+    ("/gsd-plan-phase\n計画書を書く", "gsd-phase-researcher", "そのフェーズの実装方法を調べる。", "RESEARCH.md"),
+    ("", "gsd-planner", "フェーズの作業をタスクに分け、計画書を書く。", "PLAN.md"),
+    ("", "gsd-plan-checker", "計画書でフェーズの目標を達成できるかをチェックし、指摘を返す。", "作らない"),
+    ("/gsd-execute-phase\n作る", "gsd-executor", "計画書のタスクを実装し、タスクごとにコミットする。", "コード、SUMMARY.md"),
+    ("", "gsd-verifier", "実装がフェーズの目標を満たしているかを検証する。", "VERIFICATION.md"),
+    ("/gsd-verify-work\n人が確認する", "gsd-debugger",
+     "人が報告した不具合の原因を調べる。人が「不具合がある」と答えた時だけ起動される。", ".planning/debug/ の調査の記録"),
+    ("（自作）", "own-○○",
+     "自作サブエージェントの例。名前の後ろは、起動されるコマンドを表す（own-execute は、作るコマンドの中で起動される物）。\n"
+     "何をするかは、自分たちの方法論で決める。", "自分たちで決める"),
+]
+GLOSSARY_NOTES = [
+    "メインエージェント: 人がコマンドを入力する会話の Claude。サブエージェントを起動して作業を任せ、結果を受け取る。",
+    "サブエージェント: メインエージェントが起動する、別の Claude。1 つの役割だけを持ち、作業が終わると結果を返して終了する。",
+    "図の緑の箱は GSD 標準のサブエージェント、青の箱は自作サブエージェント。",
+    "表のファイルは、コードを除き、案件の .planning/ の中に作られる。",
+]
 
 
 def SK(name, sub):
@@ -200,7 +246,8 @@ def head_size(w):
 def item(d, it, x, y, w, box_h=BOX_H):
     kind, name, sub = it["kind"], it["name"], it.get("sub")
     if kind == "off":
-        s = v4.ghost(d, x, y, w, GHOST_H, [[(t, {"size": 8})] for t in (name, sub, "（起動されない）")], name="起動されない物")
+        texts = [t for t in (name, role_of(name), sub, "（起動されない）") if t]
+        s = v4.ghost(d, x, y, w, GHOST_H, [[(t, {"size": 8})] for t in texts], name="起動されない物")
         d.cross(x + w - 3, y + 3, size=14, color=("tx1", 50, 50))
         return s, GHOST_H
     if kind == "doc":
@@ -214,6 +261,8 @@ def item(d, it, x, y, w, box_h=BOX_H):
     file = kind in ("skill", "mskill")
     lines = [[(head, {"size": head_size(w), "color": bo.SUB})]]
     lines += [[(t, {"bold": True, "size": 8.5 if file else 10})] for t in name.split("\n")]
+    if kind == "gsd" and role_of(name):
+        lines.append([(role_of(name), {"size": 8, "color": bo.INK})])
     if sub:
         lines.append([(sub, {"size": 8, "color": bo.SUB})])
     plain = name.replace("\n", "")
@@ -337,12 +386,76 @@ def rework(xml, key, next_id):
     return xml[:start] + "".join(out) + inner + xml[end:], next_id + used
 
 
+def add_roles(xml, key):
+    """パターン1・2 の図の、GSD 標準のサブエージェントの箱に、役割の段落を追加する（名前の段落の後ろ）。"""
+    m = re.search(r'<xdr:cNvPr id="\d+" name="[^"]*" descr="xdraw:merge' + key + '"', xml)
+    if not m:
+        return xml
+    start = xml.rindex("<xdr:grpSp>", 0, m.start())
+    kids, _ = children(xml, start)
+    count = 0
+    for a, b in reversed(kids):
+        el = xml[a:b]
+        name = info(el)[0]
+        role = role_of(name[len("サブエージェント "):]) if name.startswith("サブエージェント ") else None
+        if not role or role in el:
+            continue
+        ends = [p.end() for p in re.finditer(r"</a:p>", el)]
+        if len(ends) < 2:
+            continue
+        para = ('<a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="ja-JP" altLang="en-US" sz="800" b="0" i="0"><a:solidFill>'
+                f'<a:srgbClr val="{bo.INK}"/></a:solidFill><a:latin typeface="{bo.YU}"/><a:ea typeface="{bo.YU}"/></a:rPr>'
+                f"<a:t>{role}</a:t></a:r></a:p>")
+        xml = xml[:a] + el[:ends[1]] + para + el[ends[1]:] + xml[b:]
+        count += 1
+    print(f"  パターン{key}: 役割を追加した箱 {count} 個")
+    return xml
+
+
+def glossary(y0):
+    """図に出てくるサブエージェントの一覧（シートの座標）。左上は (bo.FX, y0)。"""
+    d = Drawing(tag="glossary", name="図に出てくるサブエージェント")
+    xs, ws = [bo.FX], [190, 220, 730, 488]
+    for w in ws[:-1]:
+        xs.append(xs[-1] + w)
+    head = ["人が入力するコマンド", "起動されるサブエージェント", "何をするか", "作る・更新するファイル"]
+    for x, w, t in zip(xs, ws, head):
+        d.shape(x, y0, w, 24, "rect", fill="D9D9D9", line="7F7F7F", lw=0.75, text=[[(t, {"bold": True})]], size=10,
+                font=bo.YU, color=bo.INK, name="一覧の見出し")
+    y, span, spans = y0 + 24, None, []
+    for cmd, agent, what, files in GLOSSARY:
+        h = 46 if "\n" in what else 36
+        if cmd:
+            span = [cmd, y, 0]
+            spans.append(span)
+        span[2] += h
+        own = agent.startswith("own")
+        fill, line = (bo.BLUE, bo.BLUE_LINE) if own else (bo.GREEN, bo.GREEN_LINE)
+        d.shape(xs[1], y, ws[1], h, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75, name="一覧の枠")
+        d.shape(xs[1] + 8, y + 4, ws[1] - 16, h - 8, "roundRect", fill=fill, line=line, lw=0.75, adj=8000,
+                text=[[(agent, {"bold": True})]], size=10, font=bo.YU, color=bo.INK, name="一覧のサブエージェント " + agent)
+        for k, t in ((2, what), (3, files)):
+            d.shape(xs[k], y, ws[k], h, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75, text=t.split("\n"), size=10,
+                    font=bo.YU, color=bo.INK, align="l", ins=(8, 2, 6, 2), name="一覧の文")
+        y += h
+    for cmd, top, h in spans:
+        name, _, sub = cmd.partition("\n")
+        text = [[(name, {"bold": True})]] + ([sub] if sub else [])
+        d.shape(xs[0], top, ws[0], h, "rect", fill=bo.GREEN if name.startswith("/") else "FFFFFF", line="7F7F7F", lw=0.75,
+                text=text, size=10, font=bo.YU, color=bo.INK, name="一覧のコマンド")
+    for k, t in enumerate(GLOSSARY_NOTES):
+        d.text(bo.FX, y + 8 + 17 * k, sum(ws), 16, "※ " + t, size=10, font=bo.YU, color=bo.INK, name="一覧の注")
+    return d
+
+
 def main(src, dst):
     with zipfile.ZipFile(src) as z:
         xml = z.read(PART).decode("utf-8")
         next_id = max(int(i) for i in re.findall(r'<xdr:cNvPr id="(\d+)"', xml)) + 1
         for key in ("A", "B", "C", "D", "E", "3"):
             xml, next_id = rework(xml, key, next_id)
+        for key in ("1", "2"):
+            xml = add_roles(xml, key)
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
             for it in z.infolist():
                 data = xml.encode("utf-8") if it.filename == PART else z.read(it.filename)
@@ -356,3 +469,12 @@ def main(src, dst):
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])
+    if "--glossary-row" in sys.argv:
+        row = int(sys.argv[sys.argv.index("--glossary-row") + 1])
+        tmp = sys.argv[2] + ".tmp"
+        os.replace(sys.argv[2], tmp)
+        grid = measure_grid(tmp)                         # 行の高さは、Excel が留めた実物から測る
+        top = sum(grid.custom_rows.get(i, grid.row_h) for i in range(row - 1)) / EMU
+        write_into(tmp, sys.argv[2], glossary(top), grid=grid)
+        os.remove(tmp)
+        print(f"一覧を {row} 行目から描きました")
