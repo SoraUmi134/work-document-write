@@ -9,6 +9,7 @@
   renumber_patterns.py は、数式の中の文を付け替えていなかった。
 - 表の下の ※ の注の行は、すべて削除する（人の指示）。
 - 追加済みの Excel には、観点を追加しない（注の削除だけを行う）。
+- パターン1・2・3 を記号で比べられるように、記号を見直す（REGRADE。人の了承済み）。
 """
 import re
 import sys
@@ -105,6 +106,38 @@ def color_marks(xml):
     return re.sub(rf'<row r="{FIRST}"[^>]*>.*?</row>', row, xml, count=1, flags=re.S)
 
 
+# 記号の見直し（人の了承済み）。パターン2 と 3 が全部の行で同じ記号になり、表から区別できなかったため。
+# 4 行目（No.2）: パターン1 と同じ step を使い、挿入できる場所もコマンドの範囲も同じなので、パターン1 と同じ ○ に統一する。
+# 9 行目（No.7）: パターン3 は fork skill も自分で配置する。12 行目（No.10）: パターン3 は起動までが 1 段増える
+REGRADE = {"E4": "○", "F4": "○", "F9": "△〜✕", "F12": "△〜✕"}
+
+
+def regrade_run(xml, mark):
+    """セルの文の、頭の記号の部分（最初の <r>）だけを、新しい記号と色にする。"""
+    def first(m):
+        run = re.sub(r'<color rgb="[0-9A-F]{8}"/>', f'<color rgb="{MARK_COLOR[mark[0]]}"/>', m.group(0), count=1)
+        return re.sub(r"(\u3000*)[○△✕][〜○△✕]*(</t>)", lambda t: t.group(1) + mark + t.group(2), run, count=1)
+    return re.sub(r"<r>.*?</r>", first, xml, count=1, flags=re.S)
+
+
+def regrade(page, shared):
+    """REGRADE のセルの記号を付け替える。文がシートの中にあるセルと、共有文字列にあるセルの両方を扱う。再実行しても同じ。"""
+    todo = {}
+    for ref, mark in REGRADE.items():
+        cell = re.search(rf'<c r="{ref}"[^>]*>.*?</c>', page, re.S).group(0)
+        idx = re.search(r't="s"><v>(\d+)</v>', cell)
+        if idx:
+            todo[int(idx.group(1))] = mark
+        else:
+            page = page.replace(cell, regrade_run(cell, mark))
+    count = iter(range(10 ** 6))
+
+    def si(m):
+        k = next(count)
+        return regrade_run(m.group(0), todo[k]) if k in todo else m.group(0)
+    return page, re.sub(r"<si>.*?</si>", si, shared, flags=re.S)
+
+
 def note_rows(xml, sst):
     """表の下の ※ の注の行（と、その続きの行）の番号を返す。注は付けない（人の指示）。"""
     rows = []
@@ -139,6 +172,7 @@ def main(src, dst):
         raw = z.read("xl/sharedStrings.xml").decode("utf-8")
         sst = ["".join(re.findall(r"<t[^>]*>(.*?)</t>", si, re.S)) for si in re.findall(r"<si>(.*?)</si>", raw, re.S)]
         page = color_marks(sheet(z.read(SHEET).decode("utf-8"), sst))
+        page, raw = regrade(page, raw)
         gone = note_rows(page, sst)
         print(f"  ※ の注の行を削除した: {gone}")
         for it in z.infolist():
