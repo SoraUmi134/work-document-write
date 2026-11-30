@@ -9,7 +9,7 @@
   - 図はパターンごとに 1 枚。注は紫の「ポイント」の箱 1 つで、3 行まで。長い説明は図に書かない。
   - 比べる話は別のシートのセルの表にする（シート 2: パターンの比較表、シート 3: ロールごとの結果）。
 - 図のコマンドは /gsd-new-project から /gsd-verify-work まで描く。
-- 詳しい検証の結果（問題点の全文・コマンドごとのループポイント・autonomous・GSD の外の方法の全項目）は Excel に入れない。
+- 詳しい検証の結果（問題点の全文・コマンドごとの挿入できる場所・autonomous・GSD の外の方法の全項目）は Excel に入れない。
   作業場の 記録/資料の文字の版と根拠/ の md に残してある。ロールごとの表の内容は own5_data.py の ROLE_ROWS。
 """
 import importlib.util
@@ -121,7 +121,7 @@ def step_cols(fork):
         "execute": own_item("own-execute", "追加: execute:pre の step", fork) + [
             G("gsd-executor", "オフにできない（必ず動く）")],
         "verify": own_item("own-verify", "追加: verify:pre の step", fork) + [
-            G("gsd-debugger", "人の確認で不具合が出た時だけ起動される（止める設定は無い）")],
+            G("gsd-debugger", "人が「不具合がある」と答えた時に起動される（止める設定は無い）")],
     }
 
 
@@ -144,7 +144,7 @@ NOTE_D = "この形は GSD の設定を使わない。自作の定義・fork ski
 # コマンドごとに、この方法で自作のサブエージェントを起動できるか（図の各列の下の札。実機の結果）
 ONLY_EXEC = ("✕", "agent_hint が効くのは、/gsd-execute-phase の gsd-executor だけ。")
 STEP_CAN = {
-    "np": ("✕", "ループポイントが無いので、step を入れられない。"),
+    "np": ("✕", "このコマンドには、Capability の処理を挿入できる場所が無いので、step を入れられない。"),
     "discuss": ("○", "discuss:pre・post で起動できる。このコマンドでは、もともと GSD のサブエージェントが起動されないので、オフにする設定は要らない。"),
     "plan": ("○", "plan:pre・post で起動できる。gsd-planner は止められないので、置き換えられない。"),
     "execute": ("○", "execute:pre・post、wave:pre・post、verify:post で起動できる。gsd-executor は止められないので、置き換えられない。"),
@@ -182,8 +182,8 @@ PATTERNS = [
                  "② agent_hint に gsd-verifier など別のサブエージェントの名前を書いても、置き換わらない。",
                  "③ /gsd-quick と、--interactive を付けた /gsd-execute-phase では、置き換わらない。"]),
     dict(key="B", auto_fig=("○ 使える", "計画と実装では、人がコマンドを入力した時と同じに自作が起動される。相談の discuss:pre・post では起動されない。"),
-         auto=('○', '使える（計画と実装の中は、単独のコマンドと同じ）', '使える。計画と実装の中は、単独のコマンドと同じに起動される。相談の discuss:pre・post だけ起動されない。'), title="パターンB（Capability の step で、ループポイントに自作を起動する）",
-         verdict="結果）△〜○　ループポイントのある所は置き換えられる。gsd-planner と gsd-executor は置き換えられない。",
+         auto=('○', '使える（計画と実装の中は、単独のコマンドと同じ）', '使える。計画と実装の中は、単独のコマンドと同じに起動される。相談の discuss:pre・post だけ起動されない。'), title="パターンB（Capability の step で、GSD が用意した挿入の場所で、自作を起動する）",
+         verdict="結果）△〜○　処理を挿入できる場所では置き換えられる。gsd-planner と gsd-executor は置き換えられない。",
          setup=step_setup(False),
          cols=step_cols(False),
          points=["① 起動の形は 2 つ。GSD 標準に追加する形と、config.json で GSD 標準をオフにして置き換える形。",
@@ -231,24 +231,24 @@ PATTERNS = [
 # ---- シート 2 の文 ---------------------------------------------------------------------------
 COMPARE_HEAD = [
     "【パターンA】\n計画書（PLAN.md）の agent_hint の欄に、自作のサブエージェントの名前を書く",
-    "【パターンB】\ncapability.json の steps に、ループポイントと自作のサブエージェント（ref.agent）を書く",
-    "【パターンC】\ncapability.json の steps に、ループポイントと fork skill（ref.skill）を書き、skill が自作を起動する",
+    "【パターンB】\ncapability.json の steps に、挿入する場所（plan:pre など）と自作のサブエージェント（ref.agent）を書く",
+    "【パターンC】\ncapability.json の steps に、挿入する場所（plan:pre など）と fork skill（ref.skill）を書き、skill が自作を起動する",
     "【パターンD】\nGSD のGSD 標準のサブエージェントに「fork skill を呼ぶ」指示を渡し、自作を子として起動させる",
     "【パターンE】\ncapability.json の contributions に、メインエージェント宛ての「自作を起動する」文を書く",
 ]
 COMPARE_ROWS = [
     ("置き換えられるサブエージェント", [
         ("△", "gsd-executor だけ。別のサブエージェントの名前を書いても置き換わらない"),
-        ("△〜○", "ループポイントのある所の 9 体（調査・計画のチェック・コードレビュー・検証・監査）。gsd-planner と gsd-executor はオフにできない"),
+        ("△〜○", "処理を挿入できる場所にいる 9 体（調査・計画のチェック・コードレビュー・検証・監査）。gsd-planner と gsd-executor はオフにできない"),
         ("△〜○", "パターンB と同じ"),
         ("✕", "置き換えではない。GSD 標準のサブエージェントは必ず動き、自作は子として追加される"),
         ("△", "/gsd-verify-work の中の gsd-debugger・gsd-planner・gsd-plan-checker。メインエージェントが文に従った時だけ"),
     ]),
     ("使えるコマンドの範囲", [
         ("△", "/gsd-execute-phase だけ。/gsd-quick では置き換わらなかった。--interactive を付けると、メインエージェントが自分で実装し、gsd-executor は起動されない"),
-        ("△", "ループポイントのある discuss・plan・execute・verify-work。/gsd-new-project・/gsd-quick-batch など 19 コマンドでは起動されない"),
+        ("△", "処理を挿入できる場所のある discuss・plan・execute・verify-work。/gsd-new-project・/gsd-quick-batch など 19 コマンドでは起動されない"),
         ("△", "パターンB と同じ"),
-        ("○", "全部のコマンド（指示を案件の CLAUDE.md で渡した場合）。ループポイントの無いコマンドでも子を起動した。agent_skills で渡すと、渡らないコマンドがある"),
+        ("○", "全部のコマンド（指示を案件の CLAUDE.md で渡した場合）。処理を挿入できる場所の無いコマンドでも子を起動した。agent_skills で渡すと、渡らないコマンドがある"),
         ("△", "discuss・verify・ship の前後の 6 か所だけ。plan と execute には文を入れられない"),
     ]),
     ("/gsd-autonomous（人に聞かずに自動で進めるコマンド）で使えるか\n\n重要", [
@@ -260,7 +260,7 @@ COMPARE_ROWS = [
     ]),
     ("毎回、設定どおりに動くか\n\n重要", [
         ("○", "4 回中 4 回。GSD の手順書が agent_hint を読んで振り分ける"),
-        ("○", "ループポイントのある所では毎回起動された。ただし step に止める力は無い"),
+        ("○", "処理を挿入できる場所では毎回起動された。ただし step に止める力は無い"),
         ("○", "パターンB と同じ"),
         ("△", "サブエージェントが指示に従うかしだい。gsd-plan-checker は 6 回中 3 回"),
         ("△", "メインエージェントが文に従うかしだい。相談のモードによっては文が渡らなかった"),
@@ -305,7 +305,7 @@ OUTSIDE_ROWS = [
      ("○", "どのパターンで起動しても、起動時に skill の本文が読み込まれた。config の agent_skills に自作の名前を書く形は、step や fork skill で起動した自作には渡らなかった"),
      "skill は .claude/skills/ に配置する（ほかの場所の skill は、Skill の道具で呼べない）。skill の allowed-tools は、道具の制限にならない"),
     ("Capability の gates　チェックして止める",
-     "capability.json の gates に、ループポイントとスクリプトの判定を書き、止める設定（blocking: true）にする",
+     "capability.json の gates に、挿入する場所とスクリプトの判定を書き、止める設定（blocking: true）にする",
      ("○", "plan:post の gate が失敗を返すと、計画のコミットの後で止まり、実装は始まらなかった。/gsd-autonomous の下でも gate は実行された"),
      "止まっても STATE.md は「実行できる」のままなので、人が /gsd-execute-phase を打つと実装に進む想定（未確認）。サブエージェントに判定させる形（agentVerdict）は、止める設定にできない"),
 ]

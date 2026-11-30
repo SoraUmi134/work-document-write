@@ -159,11 +159,11 @@ def fill(m):
 
     m.HEAD_CONCLUSION[:] = [
         "結論: GSD の中の方法（A〜E）は、1 つで全部のロールを置き換えられない。ロールによって使える方法が違う。",
-        "A は executor だけ。B・C はループポイントのある所のロール。E は verify-work の中のロール（debugger など）。",
+        "A は executor だけ。B・C は処理を挿入できる場所にいるロール。E は verify-work の中のロール（debugger など）。",
         "D は置き換えではなく、既定のロールが自作の子に任せる形で、ポイントの無いコマンドのロールはこれしか無い。",
         "GSD の外の方法（表4）: Claude Code の hook で起動を書き換える F は、全コマンド・全ロールに効く。",
         "autonomous（表3）: 自作も対象になる。計画・実装のポイント・委任は単独のコマンドと同じに起きる。",
-        "  autonomous の相談（smart discuss）はループポイントを読まず、discuss:pre・post の自作は起動されない。",
+        "  autonomous の相談（smart discuss）は挿入できる場所の処理を読まず、discuss:pre・post の自作は起動されない。",
         "どの方法でも、自作の定義（と hook の設定）は setup で .claude/ に配置する必要がある。",
     ]
     m.VERIFY_NOTE[:] = [
@@ -216,7 +216,7 @@ def auto_table(m):
             [(I, "A agent_hint"), (O, AU_A), (I, AU_A_NOTE), (N, ""), (N, "AU-a")],
             [(I, "B step（agent）"),
              (O, "○ plan:pre・plan:post・execute:pre・wave:pre・wave:post・execute:post・verify:post の 7 か所で起動（単独のコマンドと同じ）。discuss:pre・post は起きない。"),
-             (I, "smart discuss（autonomous の相談）はループポイントの処理を読まない。verify:pre は verify-work を通らないので起きない。"),
+             (I, "smart discuss（autonomous の相談）は挿入できる場所の処理を読まない。verify:pre は verify-work を通らないので起きない。"),
              (O, CH_B), (N, "AU-b・CH-b")],
             [(I, "C step（fork skill）"),
              (O, "○ B と同じ 7 か所。plan:pre は 2 回起動された。autonomous の UI の設計書の手順が plan:pre の skill の step を先に呼び、plan-phase でもう 1 回呼ぶ。"),
@@ -292,11 +292,11 @@ def other_table(m):
              (I, "再インストールが要る（setup で行う）。これで「Skill の無い 14 ロールは D が使えない」は解ける。tools がリストの形のロールにも足される。"),
              (N, "AT-test・AT-debug・AT-docs")],
             [(I, "Capability の gates"),
-             (I, "ループポイントでチェックして止める部品。check は query か predicate（スクリプトの判定）か agentVerdict（AI の判定）。"),
+             (I, "挿入できる場所でチェックして止める部品。check は query か predicate（スクリプトの判定）か agentVerdict（AI の判定）。"),
              (N, "未検証。検証のコードでは、query・predicate の gate は blocking: true で止められる。agentVerdict は blocking: false に限られる。autonomous は plan:pre の gate を実行しない。"),
              (I, "step は助言だけで止める力が無い。止めたいときは gates を使う。自作のサブエージェントの判定では止められず、スクリプトの判定なら止められる。"),
              (N, "")],
-            [(I, "review:pre　13 番目のループポイント"),
+            [(I, "review:pre　13 番目の挿入できる場所"),
              (I, "/gsd-review（外部の AI に計画をレビューさせる）の中の点。この資料の「12 か所」は review:pre を除いた数。"),
              (N, "未検証。contribution（into: reviewer）だけを受け付け、step・gate は受け付けない（手順書）。"),
              (I, "自作のサブエージェントを起動する場所にはならない。"),
