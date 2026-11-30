@@ -876,6 +876,24 @@ def glossary(y0):
     return d
 
 
+def plain_bullets(xml):
+    """「ポイント）」の箱の箇条書きの ①②③ を「・」に変える（図形の通番の丸の数字と、取り違えないように。人の決定）。
+
+    変えるのは行の頭の記号だけ。文は変えない。"""
+    count = 0
+
+    def fix(m):
+        nonlocal count
+        if 'name="吹き出し 要点"' not in m.group(0):
+            return m.group(0)
+        new, n = re.subn(r"(<a:t>)[①-⑳] ", r"\1・ ", m.group(0))
+        count += n
+        return new
+    xml = re.sub(r"<xdr:sp[ >].*?</xdr:sp>", fix, xml, flags=re.S)
+    print(f"  ポイントの箱の箇条書きの記号を変えた: {count} か所")
+    return xml
+
+
 def main(src, dst):
     with zipfile.ZipFile(src) as z:
         xml = z.read(PART).decode("utf-8")
@@ -885,6 +903,7 @@ def main(src, dst):
             xml, grow = enlarge(xml, key)
             grown = grown or bool(grow)
             xml, next_id = rework(xml, key, next_id)
+        xml = plain_bullets(xml)
         for key in ("1", "2"):
             xml = add_roles(xml, key)
             xml, next_id = add_files12(xml, key, next_id)
