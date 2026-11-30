@@ -40,20 +40,28 @@ AUTO_SHEET = "3.autonomousの動き"
 # ---- シート 1 の行の並び（1 始まりの行番号） -------------------------------------------------
 INTRO_ROW = 2            # 冒頭の説明（4 行）
 HEAD1_ROW = 8            # 見出し 1
-P1_ROW, P2_ROW = 10, 63  # パターン1・2 の題の行。図は次の行から
-SHIFT = 114              # 人の図とセルを下へずらす行数（前の 2 行目 → 116 行目）
+P_ROWS = (10, 63, 116)   # パターン1・2・3 の題の行。図は次の行から
+SHIFT = 167              # 人の図とセルを下へずらす行数（前の 2 行目 → 169 行目）
 
 INTRO = [
     "GSD に独自処理を追加する方法は、大きく 2 つある。",
-    "　1. GSD のデフォルトのサブエージェントに、独自の命令（skill や文）を渡して動かす方法 … パターン1・パターン2",
+    "　1. GSD のデフォルトのサブエージェントはそのまま使い、独自の命令（skill や文）を渡して動かす方法 … パターン1・2・3",
     "　2. 自作のサブエージェントを起動する方法 … パターンA・パターンB（参考: パターンC・D・E）",
-    "　前の資料のパターン3（Capability の step を利用する）は、自作サブエージェントを起動する形（パターンA・B）に統合した。",
+    "　パターン3 とパターンA・B は、同じ Capability の step を使う。step の処理を、メインエージェントが実行する形がパターン3、自作サブエージェントが実行する形がパターンA・B。",
 ]
 HEAD1 = "1.GSDのデフォルトサブエージェントに独自命令を渡して動かす方法"
 HEAD2 = "2.自作のサブエージェントを起動する 5 つのパターン"
 
 # ---- パターン1・2 の図の内容 -----------------------------------------------------------------
 SKILL_DOC = ("skills/○○/SKILL.md", "独自の skill")
+CAN_HEAD_RUN = {"○": "○ 独自の処理を実行できる", "△": "△ 一部だけ、独自の処理を実行できる", "✕": "✕ 独自の処理を実行できない"}
+
+
+def MS(name, sub):
+    """メインエージェントが step で呼んで実行する、独自の skill（青の書類）。"""
+    return dict(kind="skill", name=name, sub=sub, main=True)
+
+
 CAN_HEAD = {"○": "○ 独自の命令を渡せる", "△": "△ 一部だけ、独自の命令を渡せる", "✕": "✕ 独自の命令を渡せない"}
 NO_POINT = "このコマンドには、Capability の plan:pre のように処理を挿入できる場所が無い。"
 
@@ -135,6 +143,41 @@ PATTERNS = [
             "⑤ /gsd-quick では、plan:pre・execute:pre の文が渡らなかった。",
         ],
     ),
+    dict(
+        key="3",
+        title="パターン3（Capability の step で、デフォルトのサブエージェントの前後に、メインエージェントが独自の skill を実行する）",
+        note="skill は、Capability に入れても配置されない事がある。その時は、自分で .claude/skills/ に置く。",
+        setup=[OF(".claude/skills/gsd-○○/SKILL.md", "独自の skill（step ごとに 1 つ）", "フォルダの名前は、ref の名前に gsd- を付けた物"),
+               GF(bo.CAP_JSON, "skills:（steps の ref に書く名前の宣言）", "steps:（point と ref のほかの欄は省略）",
+                  *small('{ "point": "plan:post", "ref": { "skill": "○○" } },',
+                         '{ "point": "execute:post", "ref": { "skill": "△△" } },',
+                         '{ "point": "verify:pre", "ref": { "skill": "□□" } }'))],
+        side=("plan", "execute", "verify"),
+        can_head=CAN_HEAD_RUN,
+        cols={"np": [G(bo.NP_GSD, "step を入れられない")],
+              "discuss": [bo.DISCUSS_TXT],
+              "plan": [G("gsd-planner", "そのまま動く"), MS("○○/SKILL.md", "plan:post の step")],
+              "execute": [G("gsd-executor", "そのまま動く"), MS("△△/SKILL.md", "execute:post の step")],
+              "verify": [G("gsd-debugger", "不具合の報告で起動"), MS("□□/SKILL.md", "verify:pre の step")]},
+        can={"np": ("✕", NO_POINT),
+             "discuss": ("○", "discuss:pre・post の step で実行できる（図には描いていない）。"),
+             "plan": ("○", "plan:pre・post の step で実行できる。"),
+             "execute": ("○", "execute:pre・post、wave:pre・post、verify:post の step で実行できる。"),
+             "verify": ("○", "verify:pre の step で実行できる。verify:post の step は、不具合が 0 件の時だけ実行される。")},
+        auto=("△", "△ 一部だけ使える"),
+        auto_body=["計画と実装の step は実行される。相談（discuss）と人の確認（verify:pre）の step は実行されない。",
+                   "画面のあるフェーズでは、plan:pre の skill の step が 2 回実行される。"],
+        points=[
+            "① capability.json の steps に、挿入する場所（plan:post など）と skill を書く。",
+            "　 その場所で、メインエージェントが skill を呼び、独自の処理を自分で実行する。",
+            "② デフォルトのサブエージェントは、設定を変えずにそのまま動く。独自の処理は、その前後に追加される。",
+            "③ step の処理を自作サブエージェントに実行させる形が、パターンA・B。",
+            "　 ref に agent を書くとパターンA、skill に context: fork と agent を書くとパターンB になる。",
+            "④ step を実行するのはメインエージェントで、毎回の実行は保証されない。手元の 10 回の検証では、毎回実行された。",
+            "⑤ この形で、画面構築ができる事は確認済み。デフォルトのサブエージェントは、計画書に従って動いた。",
+            "⑥ step は、ref の名前に gsd- を付けた名前の skill を呼ぶ（ref が ○○ なら、gsd-○○）。",
+        ],
+    ),
 ]
 
 
@@ -159,6 +202,34 @@ def _draw_child_with_reads(d, it, parent, x, y, w):
 
 bo.draw_child = _draw_child_with_reads
 
+_item_box, _line, _main_skills = bo.item_box, v4.line, []
+
+
+def _item_box_main(d, it, x, y, w, h=bo.ITEM_H):
+    """メインエージェントが実行する skill は、青の書類で描く（サブエージェントの箱と分ける）。"""
+    if it["kind"] == "gsd" and w < 110:   # 幅の狭い列では、見出しの字を小さくして 1 行に収める
+        lines = [[("GSD のサブエージェント", {"size": 7, "color": bo.SUB})], [(it["name"], {"bold": True, "size": 10})],
+                 [(it.get("sub") or "", {"size": 8.5, "color": bo.SUB})]]
+        return v4.box(d, x, y, w, h, lines, fill=bo.GREEN, line=bo.GREEN_LINE, size=10, name="サブエージェント " + it["name"])
+    if not it.get("main"):
+        return _item_box(d, it, x, y, w, h)
+    lines = [[("独自の skill", {"size": 8, "color": bo.SUB})], [(it["name"], {"bold": True, "size": 9})],
+             [(it["sub"], {"size": 8.5, "color": bo.SUB})]]
+    s = v4.box(d, x, y, w, h, lines, fill=bo.BLUE, line=bo.BLUE_LINE, size=10, name="独自の skill " + it["name"],
+               prst="flowChartDocument", dash="dash", anchor="t")
+    _main_skills.append(s)
+    return s
+
+
+def _line_main(d, kind, a, b, tail=True):
+    """メインエージェントから skill への線は、起動ではなく「読んで従う」の線にする。"""
+    if isinstance(b, tuple) and any(b[0] is s for s in _main_skills):
+        kind = "read"
+    return _line(d, kind, a, b, tail)
+
+
+bo.item_box, v4.line = _item_box_main, _line_main
+
 
 def figure(p, Y0):
     """build_own5.figure と同じ骨組みで、パターン1・2 の図を描く。"""
@@ -175,11 +246,11 @@ def figure(p, Y0):
             v4.line(d, "boundary", (cx - 10, Y0 + 190), (cx - 10, Y0 + fh - POINT_H - 28), tail=False)
     numbers = iter(range(1, 40))
     for col in bo.CMDS:
-        bo.draw_column(d, col, p["cols"].get(col[0], []), Y0, False, numbers)
+        bo.draw_column(d, col, p["cols"].get(col[0], []), Y0, col[0] in p.get("side", ()), numbers)
         mark, why = p["can"][col[0]]
         color = bo.MARK_COLOR[mark]
         d.shape(col[1], Y0 + fh - POINT_H - 32 - CAN_H, col[2], CAN_H, "roundRect", fill="FFFFFF", line=color,
-                lw=1.25, adj=10000, text=[[(CAN_HEAD[mark], {"bold": True, "color": color, "size": 10})]]
+                lw=1.25, adj=10000, text=[[(p.get("can_head", CAN_HEAD)[mark], {"bold": True, "color": color, "size": 10})]]
                 + [s + "。" for s in why.split("。") if s],
                 size=8.5, font=bo.YU, color=bo.INK, ins=(4, 2, 4, 2), name="このコマンドで独自の命令を渡せるか")
 
@@ -321,7 +392,7 @@ def shift_sheet1(xml):
     title = re.search(rf'<row r="{4 + SHIFT}"([^>]*)>', xml).group(1)         # パターンの題の行の書式
     rows = [f'<row r="{INTRO_ROW + k}">{c_text(f"B{INTRO_ROW + k}", 2, line)}</row>' for k, line in enumerate(INTRO)]
     rows.append(f'<row r="{HEAD1_ROW}"{band}>{c_text(f"B{HEAD1_ROW}", 12, HEAD1)}</row>')
-    for p, r in zip(PATTERNS, (P1_ROW, P2_ROW)):
+    for p, r in zip(PATTERNS, P_ROWS):
         rows.append(f'<row r="{r}"{title}>{c_text(f"B{r}", 1, p["title"])}</row>')
     xml = xml.replace("<sheetData>", "<sheetData>" + "".join(rows), 1)
     xml = re.sub(r'<dimension ref="([A-Z]+)\d+:([A-Z]+)(\d+)"/>',
@@ -343,10 +414,10 @@ def shift_drawing(xml, dy):
 # =============================================================================================
 #  シート 2: 比較表
 # =============================================================================================
-# 列: B=No, C=観点, D・E=パターン1・2, F=空き, G・H=パターンA・B, I=空き, J〜L=パターンC・D・E（参考）
-COLS = {"1": "D", "2": "E", "A": "G", "B": "H", "C": "J", "D": "K", "E": "L"}
+# 列: B=No, C=観点, D〜F=パターン1・2・3, G=空き, H・I=パターンA・B, J=空き, K〜M=パターンC・D・E（参考）
+COLS = {"1": "D", "2": "E", "3": "F", "A": "H", "B": "I", "C": "K", "D": "L", "E": "M"}
 OWN_COL = {"A": "D", "B": "E", "C": "G", "D": "H", "E": "I"}     # 5 つの方法の比較表の列
-DEF_COL = {"1": "D", "2": "E"}                                    # 独自処理の検討の比較表の列
+DEF_COL = {"1": "D", "2": "E", "3": "F"}                                    # 独自処理の検討の比較表の列
 CENTERED = ("C", "D", "E")                                        # 人の表で、中央寄せにしている列
 WIDE, NARROW = 58, 40                                             # 列の幅（パターン1・2 は文が長い）
 NEW = "【統合時に追記】"
@@ -369,6 +440,7 @@ ROWS = [
                                 "（/gsd-ui-phase に挿入できる場所が無い、宛先に選べない、など）。\n"
                                 "残りの 18 体のうち 17 体は、挿入できる場所の無いコマンドでしか起動されないので、この方法は使えない（1 体は検証していない）。\n"
                                 "デフォルトのサブエージェントを置き換える方法ではない（命令を追加する方法）。"),
+             "3": ("def", 5),
              **{k: ("own", 3) for k in "ABCDE"}}),
     dict(label=("使えるコマンドの範囲と、独自処理を挟み込むタイミングの自由さ", "重要"),
          cells={
@@ -377,6 +449,7 @@ ROWS = [
              "2": ("def+", 7, "コマンドの範囲: 使えるのは、挿入できる場所を通るコマンドだけ（discuss・plan・execute・verify-work など）。"
                               "/gsd-new-project・/gsd-ui-phase・/gsd-debug などには挿入できる場所が無い。"
                               "/gsd-quick では渡らなかった。"),
+             "3": ("def+", 7, "コマンドの範囲: 使えるのは、挿入できる場所を通るコマンドだけ（パターンA と同じ）。"),
              **{k: ("own", 4) for k in "ABCDE"}}),
     dict(label=("/gsd-autonomous（人に聞かずに自動で進めるコマンド）で使えるか", "重要"),
          cells={
@@ -385,12 +458,14 @@ ROWS = [
              "2": ("new", "△", "計画と実装の文（plan:pre・execute:pre など）は、単独のコマンドと同じ手順を通る"
                                 "（この経路は、パターンA・C の実機の検証で確認した。サブエージェント宛ての文そのものは未確認）。\n"
                                 "相談（discuss:pre・post）と人の確認（verify:pre）の文は使われない。"),
+             "3": ("new", "△", "計画と実装の step は実行される。相談（discuss:pre・post）と人の確認（verify:pre）の step は実行されない。\n"
+                                "画面のあるフェーズでは、plan:pre の skill の step が 2 回実行される（パターンB の検証の結果）。"),
              **{k: ("own", 5) for k in "ABCDE"}}),
     dict(label=("毎回、設定どおりに動くか", "重要"),
-         cells={"1": ("def", 4), "2": ("def", 4), **{k: ("own", 6) for k in "ABCDE"}}),
+         cells={"1": ("def", 4), "2": ("def", 4), "3": ("def", 4), **{k: ("own", 6) for k in "ABCDE"}}),
     dict(label=("サブエージェントができる仕事の豊富さ（使える道具・MCP）", "重要"),
          cells={
-             "1": ("def", 8), "2": ("def", 8),
+             "1": ("def", 8), "2": ("def", 8), "3": ("def", 8),
              "A": ("new", "○", "自作サブエージェントの定義ファイル（tools の欄）で、使える道具と MCP を自分で決められる"
                                 "（Claude Code の仕様。この検証では、MCP を使う自作サブエージェントは未確認）。"),
              "B": ("new", "○", SAME_A), "C": ("new", "○", SAME_A), "D": ("new", "○", SAME_A),
@@ -398,7 +473,7 @@ ROWS = [
                                 "子を起動するには、親に Skill の道具が要る（36 体のうち 22 体が持つ）。")}),
     dict(label=("既存のSkills資産をそのまま使えるか / 資産として価値あるものが残るか", None),
          cells={
-             "1": ("def", 6), "2": ("def", 6),
+             "1": ("def", 6), "2": ("def", 6), "3": ("def", 6),
              "A": ("new", "○", "自作サブエージェントの定義ファイルの skills の欄に書くと、既存の SKILL.md をそのまま読ませられる"
                                 "（実機で確認。起動時に本文が読み込まれる）。\n"
                                 "config.json の agent_skills に自作サブエージェントの名前を書く形は、ほとんどの経路で渡らない。\n"
@@ -407,26 +482,25 @@ ROWS = [
              "C": ("new", "○", SAME_A), "D": ("new", "○", SAME_A), "E": ("new", "○", SAME_A)}),
     dict(label=("導入のしやすさ（案件ごとに自分たちで行う下準備（setup）で配置する物）", None),
          cells={
-             "1": ("def", 3), "2": ("def", 3),
+             "1": ("def", 3), "2": ("def", 3), "3": ("def", 3),
              **{k: ("own+", 8, "Capability の設定は capability 配下にまとめられるが、次の物を setup で .claude/ 配下に配置する必要がある。")
                 for k in "ABCD"},
              "E": ("own+", 8, "この形は GSD の設定を使わないので、次の物をすべて setup で配置する必要がある。")}),
     dict(label=("メンテのしやすさ（GSD の設定を変えずに使えるか）", "最も重要"),
-         cells={"1": ("def", 9), "2": ("def", 9), **{k: ("own", 7) for k in "ABCDE"}}),
+         cells={"1": ("def", 9), "2": ("def", 9), "3": ("def", 9), **{k: ("own", 7) for k in "ABCDE"}}),
     dict(label=("見つかっている事例", None),
          cells={
-             "1": ("def", 10), "2": ("def", 10),
-             "A": ("new", "", "Capability の step を使う事例は 8 件（そのうち 5 件はパターン2 と併用）。\n"
-                              "一覧にあるのは skill やコマンドを呼ぶ step の事例で、"
-                              "自作サブエージェントを起動する step の事例かは未確認。"),
+             "1": ("def", 10), "2": ("def", 10), "3": ("def", 10),
+             "A": ("new", "", "Capability の step を使う事例は、パターン3 の 8 件。"
+                              "その中に、自作サブエージェントを起動する step の事例があるかは未確認。"),
              "B": ("new", "", SAME_A),
              **{k: ("new", "", "未調査（別の環境で行う、パターンの動向の調査の対象）") for k in "CDE"}}),
 ]
 
 NOTES = [
     "※ 「【統合時に追記】」で始まる文は、2 つの資料を統合した時に、既存の検証の結果から追加した文（人の確認が済んでいない）。",
-    "※ 前の資料の「パターン3（Capability の step を利用する）」は、自作サブエージェントを起動する形（パターンA・B）に統合した。",
-    "　 step でメインエージェントに skill を実行させる形でも、画面構築ができる事は確認済み（前の資料のパターン3 のポイント）。",
+    "※ パターン3 とパターンA・B は、同じ Capability の step を使う。",
+    "　 step の処理を、メインエージェントが実行する形がパターン3、自作サブエージェントが実行する形がパターンA・B。",
     "※ パターン1・2 の対象の数は、GSD 1.23.0 の検証の結果に更新した（前の資料は「22 種の全て」「22 種のうち 20 種」）。",
 ]
 
@@ -473,11 +547,11 @@ def build_table(own, deff, sheet_xml):
     out = []
     # 1 行目: 列のまとまりの名前（参考のパターンを括るかっこの図形は、J〜L の上にある）
     out.append('<row r="1" ht="44" customHeight="1">'
-               + c_text("D1", 19, "GSD のデフォルトのサブエージェントに、独自の命令を渡す方法")
-               + c_text("G1", 19, "自作のサブエージェントを起動する方法") + "</row>")
+               + c_text("D1", 19, "GSD のデフォルトのサブエージェントはそのまま使い、独自の命令を渡す方法")
+               + c_text("H1", 19, "自作のサブエージェントを起動する方法") + "</row>")
     # 2 行目: 見出し（人の表のセルを、書式ごとコピー）
     head = [c_inline("B2", 16, own["B2"][1]), c_inline("C2", 22, own["C2"][1])]
-    head_style = {"1": 20, "2": 17, "A": 17, "B": 17, "C": 18, "D": 18, "E": 18}
+    head_style = {"1": 20, "2": 17, "3": 17, "A": 17, "B": 17, "C": 18, "D": 18, "E": 18}
     for k, col in COLS.items():
         si = deff[DEF_COL[k] + "2"][1] if k in DEF_COL else own[OWN_COL[k] + "2"][1]
         head.append(c_inline(col + "2", head_style[k], si))
@@ -515,7 +589,7 @@ def build_table(own, deff, sheet_xml):
         else:
             link = c_inline(f"D{r}", "LINK", cell[1])
         out.append(f'<row r="{r}">{c_text(f"B{r}", 19, name)}{link}</row>')
-        merges.append(f"D{r}:L{r}")
+        merges.append(f"D{r}:M{r}")
     r += 2
     out.append(f'<row r="{r}">{c_text(f"B{r}", 19, "以上")}</row>')
     # 人のメモ（表の下にあったセル）は、表の下に残す
@@ -527,17 +601,17 @@ def build_table(own, deff, sheet_xml):
     cols = ('<cols><col min="1" max="1" width="1.7109375" style="19" customWidth="1"/>'
             '<col min="2" max="2" width="4.42578125" style="19" customWidth="1"/>'
             '<col min="3" max="3" width="20" style="19" customWidth="1"/>'
-            f'<col min="4" max="5" width="{WIDE}" style="19" customWidth="1"/>'
-            '<col min="6" max="6" width="8.7109375" style="19"/>'
-            f'<col min="7" max="8" width="{NARROW}" style="19" customWidth="1"/>'
-            '<col min="9" max="9" width="8.7109375" style="19"/>'
-            f'<col min="10" max="12" width="{NARROW}" style="19" customWidth="1"/>'
-            '<col min="13" max="16384" width="8.7109375" style="19"/></cols>')
+            f'<col min="4" max="6" width="{WIDE}" style="19" customWidth="1"/>'
+            '<col min="7" max="7" width="8.7109375" style="19"/>'
+            f'<col min="8" max="9" width="{NARROW}" style="19" customWidth="1"/>'
+            '<col min="10" max="10" width="8.7109375" style="19"/>'
+            f'<col min="11" max="13" width="{NARROW}" style="19" customWidth="1"/>'
+            '<col min="14" max="16384" width="8.7109375" style="19"/></cols>')
     xml = re.sub(r"<cols>.*?</cols>", cols, sheet_xml, flags=re.S)
     merge_xml = '<mergeCells count="%d">%s</mergeCells>' % (len(merges), "".join(f'<mergeCell ref="{m}"/>' for m in merges))
     xml = re.sub(r"<sheetData>.*?</sheetData>", lambda m: "<sheetData>" + "".join(out) + "</sheetData>" + merge_xml,
                  xml, flags=re.S)
-    return re.sub(r'<dimension ref="[^"]+"/>', f'<dimension ref="B1:L{r}"/>', xml)
+    return re.sub(r'<dimension ref="[^"]+"/>', f'<dimension ref="B1:M{r}"/>', xml)
 
 
 def link_style(styles_xml):
@@ -553,8 +627,8 @@ def link_style(styles_xml):
 
 def move_brace(xml):
     """表の上のかっこ（参考のパターンを括る図形）を、G〜I 列から J〜L 列へ移す。列の幅は同じ 40。"""
-    xml = xml.replace("<xdr:from><xdr:col>6</xdr:col>", "<xdr:from><xdr:col>9</xdr:col>", 1)
-    return xml.replace("<xdr:to><xdr:col>8</xdr:col>", "<xdr:to><xdr:col>11</xdr:col>", 1)
+    xml = xml.replace("<xdr:from><xdr:col>6</xdr:col>", "<xdr:from><xdr:col>10</xdr:col>", 1)
+    return xml.replace("<xdr:to><xdr:col>8</xdr:col>", "<xdr:to><xdr:col>12</xdr:col>", 1)
 
 
 # =============================================================================================
@@ -582,7 +656,7 @@ def main(own_path, def_path, dst):
 
     tmp = dst + ".stage.xlsx"
     write_parts(tmp, order, parts)
-    tops = [row_top(grid, r) / EMU_PT + 6 for r in (P1_ROW, P2_ROW)]      # 題の次の行の上端から 6pt 下（人の図と同じ）
+    tops = [row_top(grid, r) / EMU_PT + 6 for r in P_ROWS]      # 題の次の行の上端から 6pt 下（人の図と同じ）
     write_into(tmp, dst, [figure(p, y) for p, y in zip(PATTERNS, tops)], drawing_part=d1, grid=grid)
     os.remove(tmp)
     print(f"書きました: {dst}")
