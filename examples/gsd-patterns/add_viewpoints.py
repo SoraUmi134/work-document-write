@@ -8,8 +8,9 @@
 - 参考事例のリンクの文に残っていた前の呼び名（パターン1・2・3）を、今の呼び名（4・5・1）に付け替える。
   renumber_patterns.py は、数式の中の文を付け替えていなかった。
 - 表の下の ※ の注の行は、すべて削除する（人の指示）。
+- 追加した後で削除した観点（DROPPED）の行があれば削除し、下の行を上へ詰める。
 - 追加済みの Excel には、観点を追加しない（注の削除だけを行う）。
-- 資産と管理の面の観点を 3 行（No.11〜13）、No.10 の下に追加する。参考事例から下は、3 行ぶん下げる。
+- 資産と管理の面の観点を 2 行（No.11・12）、No.10 の下に追加する。参考事例から下は、3 行ぶん下げる。
 - パターン1・2・3 を記号で比べられるように、記号を見直す（REGRADE。人の了承済み）。
 """
 import re
@@ -55,16 +56,6 @@ MORE = [
         ("✕", "依頼の文を、capability.json に場所ごとに書く。同じ文を使う場所が増えると、同じ修正を何か所にも行う事になる。"),
         ("△", "自作サブエージェントの定義は 1 ファイルだが、どの計画書で使うかは、計画書ごとの agent_hint で決まる。"),
         ("○", "命令は、SKILL.md と自作サブエージェントの定義。複数の GSD 標準のサブエージェントに、同じ skill を渡せる。"),
-    ]),
-    ("GSD を使わない場面でも、そのまま使えるか", 130, [
-        ("○", "SKILL.md は Claude Code の標準の形。GSD を使わない作業や、別の方法論でも、そのまま使える。"),
-        ("○", "自作サブエージェントの定義と SKILL.md は、Claude Code の標準の形。GSD を使わない作業でも、そのまま起動できる。"),
-        ("○", SAME2),
-        ("○", SAME1),
-        ("△", "SKILL.md で書いた物は流用できる。fragments のファイルは GSD の挿入の仕組みが前提で、ほかの場面では、読ませる方法を別に用意する事になる。"),
-        ("✕", "文は GSD のメインエージェント宛ての依頼で、capability.json の中にある。GSD を使わない場面では使えない。"),
-        ("△", "自作サブエージェントの定義は使える。agent_hint は GSD の計画書の欄なので、ほかの場面では使えない。"),
-        ("○", SAME2),
     ]),
     ("GSD を通さずに、その命令だけを実行して確認できるか（GSD の中で動く時と同じ動きを、直接実行して確認できれば ○）", 130, [
         ("○", "Claude Code から skill を直接実行して、動きを確認できる。修正のたびに GSD のコマンドを実行せずに済む。"),
@@ -220,6 +211,16 @@ def text_fix(xml):
     return xml
 
 
+# 追加した後で削除した観点。No.6（資産として残るか）と重なる、というレビューの指摘で削除した（人の了承済み）
+DROPPED = "GSD を使わない場面でも、そのまま使えるか"
+
+
+def dropped_row(xml):
+    """DROPPED の行の番号を返す（無ければ None）。"""
+    m = re.search(rf'<row r="(\d+)"[^>]*>(?:(?!</row>).)*?{DROPPED}', xml, re.S)
+    return int(m.group(1)) if m else None
+
+
 def note_rows(xml, sst):
     """表の下の ※ の注の行（と、その続きの行）の番号を返す。注は付けない（人の指示）。"""
     rows = []
@@ -257,6 +258,13 @@ def main(src, dst):
         page = text_fix(color_marks(page))
         page, raw = regrade(page, raw)
         gone = note_rows(page, sst)
+        old = dropped_row(page)
+        if old:
+            gone = sorted(gone + [old])
+            # 削除した行より下の観点の No を 1 つ繰り上げる（表の行だけ。参考事例の行には No の数値が無い）
+            page = re.sub(rf'(<row r="{old + 1}"[^>]*><c r="B{old + 1}"[^>]*><v>)(\d+)(</v>)',
+                          lambda m: f"{m.group(1)}{int(m.group(2)) - 1}{m.group(3)}", page)
+            print(f"  {old} 行目の観点を削除した")
         print(f"  ※ の注の行を削除した: {gone}")
         for it in z.infolist():
             data = z.read(it.filename)
