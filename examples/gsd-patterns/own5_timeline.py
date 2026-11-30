@@ -51,35 +51,6 @@ def role_of(name):
     return next((v for k, v in ROLE.items() if name.startswith(k)), None)
 
 
-# 一覧の行: コマンド, サブエージェント, 何をするか, 作る・更新するファイル
-GLOSSARY = [
-    ("/gsd-new-project\n案件を始める", "gsd-roadmapper など",
-     "案件の内容を調べ、要件をフェーズ（作業の区切り）に分けたロードマップを作る。",
-     ".planning/research/ の調査結果、ROADMAP.md、STATE.md"),
-    ("/gsd-discuss-phase\n決め事を相談", "gsd-advisor-researcher",
-     "決め事 1 つについて選択肢を調べ、比較の表をメインエージェントに返す。advisor モードの時だけ起動される。\n"
-     "通常のモードでは、サブエージェントは起動されず、メインエージェントが人と相談する。",
-     "作らない（相談の結果は、メインエージェントが CONTEXT.md に書く）"),
-    ("/gsd-plan-phase\n計画書を書く", "gsd-phase-researcher", "そのフェーズの実装方法を調べる。", "RESEARCH.md"),
-    ("", "gsd-planner", "フェーズの作業をタスクに分け、計画書を書く。", "PLAN.md"),
-    ("", "gsd-plan-checker", "計画書でフェーズの目標を達成できるかをチェックし、指摘を返す。", "作らない"),
-    ("/gsd-execute-phase\n作る", "gsd-executor", "計画書のタスクを実装し、タスクごとにコミットする。", "コード、SUMMARY.md"),
-    ("", "gsd-verifier", "実装がフェーズの目標を満たしているかを検証する。", "VERIFICATION.md"),
-    ("/gsd-verify-work\n人が確認する", "gsd-debugger",
-     "人が報告した不具合の原因を調べる。人が「不具合がある」と答えた時だけ起動される。", ".planning/debug/ の調査の記録"),
-    ("（自作）", "own-○○",
-     "自作サブエージェントの例。図の役割は、Figma のモックから React の画面を作る場合を、単純にして書いた物（実際の構成とは違う）。\n"
-     "名前の後ろは、起動されるコマンドを表す（own-execute は、作るコマンドの中で起動される物）。何をするかは、方法論で決める。",
-     "自分たちで決める"),
-]
-GLOSSARY_NOTES = [
-    "メインエージェント: 人がコマンドを入力する会話の Claude。サブエージェントを起動して作業を任せ、結果を受け取る。",
-    "サブエージェント: メインエージェントが起動する、別の Claude。1 つの役割だけを持ち、作業が終わると結果を返して終了する。",
-    "図の緑の箱は GSD 標準のサブエージェント、青の箱は自作サブエージェント。",
-    "表のファイルは、コードを除き、案件の .planning/ の中に作られる。",
-]
-
-
 def SK(name, sub):
     return dict(kind="skill", name=name, sub=sub)
 
@@ -216,7 +187,9 @@ FLOW = {
 
 # fork skill が自作サブエージェントを起動する、と読める文の修正（題・比較表の見出し・ポイントの箱）。起動するのは Claude Code
 WORDING = {
-    "xl/sharedStrings.xml": [("fork skill が自作サブエージェントを起動する", "Claude Code が自作サブエージェントを起動する")],
+    "xl/sharedStrings.xml": [("fork skill が自作サブエージェントを起動する", "Claude Code が自作サブエージェントを起動する"),
+                             ("はじめに）図に出てくるサブエージェント（GSD に詳しくない人は、先にここを読む）",
+                              "はじめに）GSD の標準の流れ。サブエージェントと、作るファイル（GSD に詳しくない人は、先にここを読む）")],
     PART: [("呼ばれた fork skill が、自作サブエージェントを起動する。",
             "skill に context: fork と agent: があるので、Claude Code が自作サブエージェントを起動する。")],
 }
@@ -430,39 +403,94 @@ def add_roles(xml, key):
     return xml
 
 
+# GSD の標準の流れ（冒頭の図）。列ごとに、左から起動される順。
+# (種類, 名前, 何をするか, 作るファイル, 読むファイルを作った物の番号)。種類 main は、メインエージェントが自分で実行する作業
+FLOW_COLS = [
+    ("/gsd-new-project", "案件を始める", 270, [
+        ("gsd", "gsd-roadmapper など", "要件をフェーズ（作業の区切り）に分け、ロードマップを作る", ["ROADMAP.md", "STATE.md"], [])]),
+    ("/gsd-discuss-phase", "決め事を相談", 270, [
+        ("gsd", "gsd-advisor-researcher", "決め事の選択肢を調べる（advisor モードの時だけ）。ファイルは作らない", [], []),
+        ("main", "メインエージェント", "人と相談して、決め事をまとめる", ["CONTEXT.md"], [])]),
+    ("/gsd-plan-phase", "計画書を書く", 420, [
+        ("gsd", "gsd-phase-researcher", "実装方法を調べる", ["RESEARCH.md"], [2]),
+        ("gsd", "gsd-planner", "作業をタスクに分け、計画書を書く", ["PLAN.md"], [3]),
+        ("gsd", "gsd-plan-checker", "計画書をチェックし、指摘を返す。ファイルは作らない", [], [4])]),
+    ("/gsd-execute-phase", "作る", 360, [
+        ("gsd", "gsd-executor", "タスクを実装し、タスクごとにコミットする", ["コード", "SUMMARY.md"], [4]),
+        ("gsd", "gsd-verifier", "実装が目標を満たすかを検証する", ["VERIFICATION.md"], [6])]),
+    ("/gsd-verify-work", "人が確認する", 268, [
+        ("main", "メインエージェント", "人に確認してもらい、結果を記録する", ["UAT.md"], []),
+        ("gsd", "gsd-debugger", "不具合の原因を調べる（報告があった時だけ）", ["調査の記録"], [8])]),
+]
+FLOW_LEGEND = [("cmd", "人のコマンドで、メインエージェントが動く"), ("spawn", "サブエージェントを起動する（呼び出す）"),
+               ("write", "ファイルを作る・更新する（矢印の先がファイル）"), ("read", "読む（矢印の先のファイルを読む）"),
+               ("boundary", "コマンドごとの境目（その上のコマンドで動く範囲）")]
+
+
 def glossary(y0):
-    """図に出てくるサブエージェントの一覧（シートの座標）。左上は (bo.FX, y0)。"""
-    d = Drawing(tag="glossary", name="図に出てくるサブエージェント")
-    xs, ws = [bo.FX], [190, 220, 730, 488]
-    for w in ws[:-1]:
-        xs.append(xs[-1] + w)
-    head = ["人が入力するコマンド", "起動されるサブエージェント", "何をするか", "作る・更新するファイル"]
-    for x, w, t in zip(xs, ws, head):
-        d.shape(x, y0, w, 24, "rect", fill="D9D9D9", line="7F7F7F", lw=0.75, text=[[(t, {"bold": True})]], size=10,
-                font=bo.YU, color=bo.INK, name="一覧の見出し")
-    y, span, spans = y0 + 24, None, []
-    for cmd, agent, what, files in GLOSSARY:
-        h = 46 if "\n" in what else 36
-        if cmd:
-            span = [cmd, y, 0]
-            spans.append(span)
-        span[2] += h
-        own = agent.startswith("own")
-        fill, line = (bo.BLUE, bo.BLUE_LINE) if own else (bo.GREEN, bo.GREEN_LINE)
-        d.shape(xs[1], y, ws[1], h, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75, name="一覧の枠")
-        d.shape(xs[1] + 8, y + 4, ws[1] - 16, h - 8, "roundRect", fill=fill, line=line, lw=0.75, adj=8000,
-                text=[[(agent, {"bold": True})]], size=10, font=bo.YU, color=bo.INK, name="一覧のサブエージェント " + agent)
-        for k, t in ((2, what), (3, files)):
-            d.shape(xs[k], y, ws[k], h, "rect", fill="FFFFFF", line="7F7F7F", lw=0.75, text=t.split("\n"), size=10,
-                    font=bo.YU, color=bo.INK, align="l", ins=(8, 2, 6, 2), name="一覧の文")
-        y += h
-    for cmd, top, h in spans:
-        name, _, sub = cmd.partition("\n")
-        text = [[(name, {"bold": True})]] + ([sub] if sub else [])
-        d.shape(xs[0], top, ws[0], h, "rect", fill=bo.GREEN if name.startswith("/") else "FFFFFF", line="7F7F7F", lw=0.75,
-                text=text, size=10, font=bo.YU, color=bo.INK, name="一覧のコマンド")
-    for k, t in enumerate(GLOSSARY_NOTES):
-        d.text(bo.FX, y + 8 + 17 * k, sum(ws), 16, "※ " + t, size=10, font=bo.YU, color=bo.INK, name="一覧の注")
+    """GSD の標準の流れの図（シートの座標）。サブエージェントが作るファイルを書類の形で描き、作る・読むを矢印でつなぐ。"""
+    d = Drawing(tag="glossary", name="GSD の標準の流れ")
+    total = sum(c[2] for c in FLOW_COLS) + 10 * (len(FLOW_COLS) - 1)
+    bar = v4.box(d, bo.FX, y0 + 66, total, 28, ["メインエージェント"], size=12, name="メインエージェント")
+    bar_bottom, box_y, box_h, doc_y, doc_h = y0 + 94, y0 + 122, 84, y0 + 236, 40
+    docs, x = {}, bo.FX
+    index = 0
+    with d.group("コマンドごとの境目"):
+        cx = bo.FX
+        for _, _, cw, _ in FLOW_COLS[:-1]:
+            cx += cw + 10
+            v4.line(d, "boundary", (cx - 5, y0), (cx - 5, y0 + 62), tail=False)
+            v4.line(d, "boundary", (cx - 5, y0 + 98), (cx - 5, doc_y + doc_h + 6), tail=False)
+    for cmd, sub, cw, items in FLOW_COLS:
+        chev = d.shape(x, y0, cw, 50, "homePlate", fill=bo.GREEN, line=bo.GREEN_LINE, lw=0.75, adj=18000,
+                       text=[[(cmd, {"bold": True})], sub], size=11, font=bo.YU, color="000000", ins=(2, 0, 9, 2), name=cmd)
+        v4.line(d, "cmd", (chev, 2), (chev.site(2)[0], y0 + 66))
+        w = (cw - 10 * (len(items) + 1)) / len(items)
+        for k, (kind, name, what, files, reads) in enumerate(items):
+            bx = x + 10 + k * (w + 10)
+            head = "GSD のサブエージェント" if kind == "gsd" else "自分で実行する"
+            lines = [[(head, {"size": 7, "color": bo.SUB})], [(name, {"bold": True, "size": 9})], [(what, {"size": 8})]]
+            box = d.shape(bx, box_y, w, box_h, "roundRect", fill=bo.GREEN if kind == "gsd" else "FFFFFF", line=bo.GREEN_LINE,
+                          lw=0.75, adj=8000, dash=None if kind == "gsd" else "dash", text=lines, size=9, font=bo.YU,
+                          color=bo.INK, ins=(4, 2, 4, 2), name=("サブエージェント " if kind == "gsd" else "メインの作業 ") + name)
+            if kind == "gsd":
+                v4.line(d, "spawn", (box.site(0)[0], bar_bottom), (box, 0))
+            for i in reads:                             # 読む側から、読まれるファイルへ
+                v4.line(d, "read", (box, 2), (docs[i], 3))
+            if files:
+                paper = v4.box(d, bx + 14, doc_y, w - 28, doc_h, [[(f, {"bold": True})] for f in files], fill="FFFFFF",
+                               line=bo.GREEN_LINE, size=9, name="作るファイル " + files[0], prst="flowChartDocument",
+                               dash="dash", anchor="t")
+                v4.line(d, "write", (box, 2), (paper, 0))
+                docs[index] = paper
+            index += 1
+        x += cw + 10
+    ly = doc_y + doc_h + 22
+    with d.group("凡例"):
+        d.text(bo.FX, ly, 120, 18, "凡例", size=11, font=bo.UD, color=bo.INK, bold=True, name="凡例の見出し")
+        for k, (kind, text) in enumerate(FLOW_LEGEND):
+            yy = ly + 22 + 19 * k
+            v4.line(d, kind, (bo.FX, yy + 9), (bo.FX + 34, yy + 9), tail=kind != "boundary")
+            d.text(bo.FX + 40, yy, 330, 18, text, size=9.5, font=bo.UD, color=bo.INK, name="凡例の文")
+        yy = ly + 22 + 19 * len(FLOW_LEGEND)
+        d.shape(bo.FX, yy + 2, 16, 14, "roundRect", fill=bo.GREEN, line=bo.GREEN_LINE, lw=0.75, adj=8000, name="凡例の箱")
+        d.shape(bo.FX + 18, yy + 2, 16, 14, "flowChartDocument", fill="FFFFFF", line=bo.GREEN_LINE, lw=0.75, dash="dash",
+                name="凡例の箱")
+        d.text(bo.FX + 40, yy, 370, 18, "緑の箱 = GSD のサブエージェント　書類の形 = ファイル", size=9.5, font=bo.UD,
+               color=bo.INK, name="凡例の文")
+        d.shape(bo.FX, yy + 21, 34, 14, "roundRect", fill="FFFFFF", line=bo.GREEN_LINE, lw=0.75, adj=8000, dash="dash",
+                name="凡例の箱")
+        d.text(bo.FX + 40, yy + 19, 370, 18, "点線の箱 = メインエージェントが自分で実行する作業", size=9.5, font=bo.UD,
+               color=bo.INK, name="凡例の文")
+    notes = [
+        "メインエージェント: 人がコマンドを入力する会話の Claude。サブエージェントを起動して作業を任せ、結果を受け取る。",
+        "サブエージェント: メインエージェントが起動する、別の Claude。1 つの役割だけを持ち、作業が終わると結果を返して終了する。",
+        "ファイルは、コードを除き、案件の .planning/ の中に作られる。次のサブエージェントは、前のファイルを読んで作業する。",
+        "下のパターンの図は、この流れのどこに、自分たちの処理を追加するかを比べた物。青の箱（own-○○）が、自作サブエージェント。",
+        "青の箱の役割は、Figma のモックから React の画面を作る場合を、単純にして書いた例（実際の構成とは違う）。",
+    ]
+    for k, t in enumerate(notes):
+        d.text(bo.FX + 420, ly + 4 + 19 * k, total - 420, 18, "※ " + t, size=10, font=bo.YU, color=bo.INK, name="流れの図の注")
     return d
 
 
