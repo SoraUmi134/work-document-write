@@ -18,15 +18,14 @@ SHEET_RELS = "xl/worksheets/_rels/sheet1.xml.rels"
 DRAWING = "xl/drawings/drawing1.xml"
 SST = "xl/sharedStrings.xml"
 AT = 59          # この行（1 始まり）の前に挿入する
-N = 30           # 挿入する行の数
+N = 21           # 挿入する行の数
 FIG_ROW = 65     # 図を置く行（1 始まり。挿入した後の番号）
 DOC_URL = "https://github.com/open-gsd/gsd-core/blob/v1.23.0/docs/reference/capability-manifest.md"
 
 HEAD = "3.GSD の Capability（独自処理を追加するための、GSD 公式の仕組み）"
 TEXT1 = ("Capability は、GSD 本体を書き換えずに、GSD のコマンドの決まったタイミング（挿入ポイント）に"
          "独自処理を追加するための、GSD 公式の拡張の仕組み。")
-TEXT2 = ("案件のフォルダに設定ファイル（capability.json）を置き、「どの挿入ポイントで」「何を追加するか」を書く。"
-         "追加の方法は主に 2 つあり、パターン1〜4 は、その使い方の違い。")
+TEXT2 = "案件のフォルダに設定ファイル（capability.json）を置き、「いつ」「何を」追加するかを書く。パターン1〜4 は、その使い方の違い。"
 
 GREEN = ("accent6", 20, 80)
 GREEN_LN = ("accent3",)
@@ -82,20 +81,9 @@ def add_strings(sst, strings):
     return sst, uniq
 
 
-def chip(d, x, y, w, name, sub):
-    return d.shape(x, y, w, 26, "roundRect", fill="FFFFFF", line=BLUE_LN, adj=30000, font=YU,
-                   text=[[(name, {"size": 9, "bold": True})], [(sub, {"size": 7.5})]],
-                   ins=(2, 0, 2, 0), name=f"挿入ポイント {name}")
-
-
-def green_box(d, x, y, w, h, title, sub=None, size=10):
-    text = [[(title, {"size": size, "bold": True})]] + ([[(sub, {"size": 8})]] if sub else [])
-    return d.shape(x, y, w, h, "roundRect", fill=GREEN, line=GREEN_LN, adj=8000, font=YU, text=text, name=f"GSD の物 {title}")
-
-
 def build(x0, y0):
     d = Drawing(tag="capintro", name="Capabilityの紹介")
-    W, H = 1594, 408
+    W, H = 1594, 236
 
     def X(v):
         return x0 + v
@@ -104,104 +92,42 @@ def build(x0, y0):
         return y0 + v
     d.shape(X(0), Y(0), W, H, "rect", line="1F2937", lw=1.5, name="図の枠")
 
-    # 上の段: 人が入力するコマンド
-    d.text(X(22), Y(40), 200, 19, "人（入力するコマンド）", size=11, name="段の名前")
-    cols = [("/gsd-new-project", "案件を始める", 374, 170), ("/gsd-discuss-phase", "決め事を相談", 554, 190),
-            ("/gsd-plan-phase", "計画書を書く", 754, 250), ("/gsd-execute-phase", "作る", 1014, 300),
-            ("/gsd-verify-work", "人が確認する", 1324, 230)]
-    for cmd, sub, cx, cw in cols:
+    # 1 段目: 人が入力するコマンド
+    d.text(X(22), Y(40), 330, 19, "人（入力するコマンド）", size=11, name="段の名前")
+    # 2 段目: いつ追加できるか
+    d.text(X(22), Y(96), 330, 19, "いつ: 独自処理を追加できるタイミング", size=11, bold=True, color=BLUE_LN, name="段の名前")
+    cols = [("/gsd-new-project", "案件を始める", 374, 170, False), ("/gsd-discuss-phase", "決め事を相談", 554, 190, True),
+            ("/gsd-plan-phase", "計画書を書く", 754, 250, True), ("/gsd-execute-phase", "作る", 1014, 300, True),
+            ("/gsd-verify-work", "人が確認する", 1324, 230, True)]
+    for cmd, sub, cx, cw, ok in cols:
         d.shape(X(cx), Y(24), cw, 50, "homePlate", fill=GREEN, line=GREEN_LN, adj=18000, font=YU, size=11,
                 text=[[(cmd, {"bold": True})], sub], name=cmd)
+        if not ok:
+            d.shape(X(cx), Y(90), cw - 14, 30, "roundRect", fill="F2F2F2", line="7F7F7F", lw=1, dash="dash", adj=30000,
+                    font=YU, size=10, text="追加できない", name="追加できない")
+            continue
+        half = (cw - 20) / 2
+        for i, label in enumerate(("前に追加できる", "後に追加できる")):
+            d.shape(X(cx + i * (half + 6)), Y(90), half, 30, "roundRect", fill="FFFFFF", line=BLUE_LN, lw=1, adj=30000,
+                    font=YU, size=10, bold=True, color=BLUE_LN, text=label, name=f"タイミング {cmd} {label}")
 
-    # 挿入ポイントの段
-    area = d.shape(X(366), Y(88), 1196, 98, "roundRect", line=BLUE_LN, dash="dash", adj=6000, name="挿入ポイントの枠")
-    d.text(X(378), Y(93), 900, 16, "挿入ポイント（GSD が決めた、独自処理を追加できるタイミング）",
-           size=9.5, bold=True, color=BLUE_LN, font=YU, name="挿入ポイントの題")
-    d.shape(X(374), Y(114), 160, 58, "roundRect", fill="F2F2F2", line="7F7F7F", lw=1, dash="dash", adj=8000, font=YU,
-            text=[[("挿入ポイントなし", {"size": 9, "bold": True})], [("このコマンドには追加できない", {"size": 8})]],
-            name="挿入ポイントなし")
-    chip(d, X(554), Y(114), 90, "discuss:pre", "相談の前")
-    chip(d, X(650), Y(114), 90, "discuss:post", "相談の後")
-    chip(d, X(754), Y(114), 118, "plan:pre", "計画の前")
-    chip(d, X(878), Y(114), 118, "plan:post", "計画の後")
-    chip(d, X(1014), Y(114), 143, "execute:pre", "実装の前")
-    chip(d, X(1163), Y(114), 143, "execute:post", "実装の後")
-    chip(d, X(1014), Y(146), 143, "execute:wave:pre", "計画のまとまりごとの前")
-    chip(d, X(1163), Y(146), 143, "execute:wave:post", "計画のまとまりごとの後")
-    chip(d, X(1324), Y(114), 108, "verify:pre", "人の確認の前")
-    chip(d, X(1438), Y(114), 108, "verify:post", "人の確認の後")
+    # 3 段目: 何を追加できるか
+    d.text(X(22), Y(160), 330, 19, "何を: 追加できる物は 2 種類", size=11, bold=True, color=BLUE_LN, name="段の名前")
+    kinds = [(374, "① 処理を追加する", "そのタイミングで、独自の SKILL.md を実行させる、または自作のサブエージェントを起動させる。",
+              "→ パターン1・3・4"),
+             (980, "② 命令の文を追加する", "GSD のデフォルトのサブエージェントへの依頼文に、独自の命令の文を挿入する。",
+              "→ パターン2")]
+    for px, title, body, foot in kinds:
+        d.shape(X(px), Y(136), 574, 84, "roundRect", fill=BLUE, line=BLUE_LN, adj=8000, font=YU,
+                align="l", ins=(12, 4, 12, 4),
+                text=[[(title, {"size": 12, "bold": True})], [(body, {"size": 10.5})],
+                      [(foot, {"size": 11, "bold": True, "color": BLUE_LN})]], name=f"追加できる物 {title}")
 
-    # 左の列: 設定ファイル
-    d.text(X(22), Y(78), 320, 16, "設定ファイル（案件のフォルダに置く）", size=9.5, bold=True, font=YU, name="設定ファイルの題")
-    doc = d.shape(X(22), Y(97), 320, 80, "flowChartDocument", fill=GREEN, line=GREEN_LN, dash="dash", font=YU,
-                  align="l", anchor="t", ins=(6, 3, 6, 3),
-                  text=[[(".gsd/capabilities/<名前>/capability.json", {"size": 9, "bold": True})],
-                        [("どの挿入ポイントで、何を追加するかを書く", {"size": 8})],
-                        [('"steps": [ { "point": "', {"size": 8}), ("plan:post", {"size": 8, "color": "FF0000"}),
-                         ('", "ref": { "skill": "○○" } } ]', {"size": 8})],
-                        [('"contributions": [ { "point": "', {"size": 8}), ("plan:pre", {"size": 8, "color": "FF0000"}),
-                         ('", "into": "planner", … } ]', {"size": 8})]],
-                  name="配置するファイル capability.json")
-    d.connector((area, 1), (doc, 3), color=GRAY_DASH, lw=1.25, dash="dash", name="読む")
-
-    # 追加の方法の 2 つの箱
-    def panel(px, title, lead, foot):
-        py = 200
-        d.shape(X(px), Y(py), 590, 176, "rect", fill="FFFFFF", line="7F7F7F", name="追加の方法の枠")
-        d.text(X(px + 12), Y(py + 8), 566, 18, title, size=11, bold=True, font=YU, name="追加の方法の題")
-        d.text(X(px + 12), Y(py + 30), 566, 16, lead, size=9.5, font=YU, name="追加の方法の説明")
-        d.text(X(px + 12), Y(py + 152), 566, 18, foot, size=10.5, bold=True, color=BLUE_LN, font=YU, name="使うパターン")
-        return py
-
-    py = panel(374, "追加の方法 ① steps（処理を追加する）",
-               "挿入ポイントに来たら、メインエージェントが、指定した独自処理を 1 つ実行する。",
-               "→ パターン1・3・4 が使う（1 は独自の SKILL.md、3・4 は自作のサブエージェント）")
-    m1 = green_box(d, X(390), Y(py + 66), 130, 44, "メインエージェント")
-    c1 = chip(d, X(566), Y(py + 75), 110, "plan:post", "計画の後")
-    own = d.shape(X(722), Y(py + 60), 226, 56, "roundRect", fill=BLUE, line=BLUE_LN, adj=8000, font=YU,
-                  text=[[("独自処理", {"size": 10, "bold": True})],
-                        [("独自の SKILL.md を実行する、または", {"size": 8})],
-                        [("自作のサブエージェントを起動する", {"size": 8})]], name="独自処理")
-    d.connector((m1, 3), (c1, 1), color=ORANGE, lw=1.5, tail=False, name="起こす矢印")
-    d.connector((c1, 3), (own, 1), color=ORANGE, lw=1.5, name="起こす矢印")
-
-    py = panel(980, "追加の方法 ② contributions（命令の文を追加する）",
-               "GSD のデフォルトのサブエージェントを起動する時の依頼文に、独自の命令の文を挿入する。",
-               "→ パターン2 が使う")
-    m2 = green_box(d, X(996), Y(py + 66), 130, 44, "メインエージェント")
-    sub = green_box(d, X(1404), Y(py + 60), 150, 56, "gsd-planner など", "GSD のデフォルトのサブエージェント")
-    d.connector((m2, 3), (sub, 1), color=ORANGE, lw=1.5, name="起こす矢印")
-    d.text(X(1150), Y(py + 70), 90, 14, "依頼文", size=8.5, font=YU, align="ctr", name="線の横の文字")
-    frag = d.shape(X(1240), Y(py + 102), 150, 44, "flowChartDocument", fill=BLUE, line=BLUE_LN, dash="dash", font=YU,
-                   text=[[("独自の命令を書いたファイル", {"size": 8.5, "bold": True})], [("fragments/○○.md", {"size": 8})]],
-                   ins=(4, 1, 4, 1), name="渡す物 fragments/○○.md")
-    chip(d, X(1260), Y(py + 54), 110, "plan:pre", "計画の前")
-    d.connector((frag, 0), (X(1315), Y(py + 89)), color=BLUE_LN, lw=1.25, dash="sysDash", name="文を渡す")
-
-    d.text(X(374), Y(384), 1190, 16,
-           "挿入ポイントは GSD が決めた物だけで、自分で増やすことはできない。",
-           size=9.5, font=YU, name="補足")
-
-    # 凡例
-    with d.group("凡例"):
-        lx, ly = 22, 204
-        d.text(X(lx), Y(ly), 120, 18, "凡例", size=11, name="凡例の見出し")
-        rows = [("box", GREEN, GREEN_LN, None, "緑の箱 = GSD の物（コマンド・サブエージェント）"),
-                ("box", BLUE, BLUE_LN, None, "青の箱 = 自分たちで用意する物（独自処理）"),
-                ("chip", "FFFFFF", BLUE_LN, None, "白の角丸 = 挿入ポイント"),
-                ("doc", GREEN, GREEN_LN, "dash", "書類の形 = ファイル（緑は GSD の設定、青は独自）"),
-                ("起こす矢印", ORANGE, 1.5, None, "独自処理を実行する・サブエージェントを起動する"),
-                ("読む", GRAY_DASH, 1.25, "dash", "GSD が、設定ファイルを読んで従う"),
-                ("文を渡す", BLUE_LN, 1.25, "sysDash", "独自の命令の文を、依頼文に挿入する")]
-        for i, (kind, a, b, c, label) in enumerate(rows):
-            yy = ly + 24 + i * 19
-            if kind in ("box", "chip", "doc"):
-                prst = {"box": "roundRect", "chip": "roundRect", "doc": "flowChartDocument"}[kind]
-                adj = {"box": 8000, "chip": 30000, "doc": None}[kind]
-                d.shape(X(lx), Y(yy + 2), 34, 14, prst, fill=a, line=b, dash=c, adj=adj, name="凡例の箱")
-            else:
-                d.connector((X(lx), Y(yy + 9)), (X(lx + 34), Y(yy + 9)), color=a, lw=b, dash=c, name=kind)
-            d.text(X(lx + 42), Y(yy), 290, 18, label, size=9.5, name="凡例の文")
+    # 凡例（色だけ）
+    d.shape(X(22), Y(196), 34, 14, "roundRect", fill=GREEN, line=GREEN_LN, adj=8000, name="凡例の箱")
+    d.text(X(62), Y(194), 110, 18, "= GSD の物", size=9.5, name="凡例の文")
+    d.shape(X(176), Y(196), 34, 14, "roundRect", fill=BLUE, line=BLUE_LN, adj=8000, name="凡例の箱")
+    d.text(X(216), Y(194), 150, 18, "= 自分たちで用意する物", size=9.5, name="凡例の文")
     return d
 
 
