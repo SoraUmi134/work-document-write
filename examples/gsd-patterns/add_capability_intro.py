@@ -92,44 +92,56 @@ def build(x0, y0):
     def head(x, y, w, title, body, color="222222"):
         d.text(X(x), Y(y), w, 18, [[(title, {"bold": True, "size": 12}), (body, {"size": 10})]], color=color, font=YU, name="階層の題")
 
-    # 一番外: Capability
-    d.shape(X(0), Y(0), 1000, 306, "roundRect", fill="FFFFFF", line="1F2937", lw=1.5, adj=3000, name="Capability の枠")
-    head(14, 8, 970, "Capability", "　GSD の機能を部品に分けた単位。1 つのフォルダと、定義ファイル capability.json でできている。種類は 3 つ")
+    # 一番外: GSD
+    d.shape(X(0), Y(0), 1000, 340, "roundRect", fill="FFFFFF", line="1F2937", lw=1.5, adj=3000, name="GSD の枠")
+    head(14, 8, 400, "GSD", "　AI に開発を進めさせるフレームワーク")
+    # 脇役: GSD が標準で持っている機能（名前だけ）
+    d.text(X(14), Y(40), 166, 16, "標準で持っている機能", size=9.5, color="595959", font=YU, name="階層の補足")
+    for i, t in enumerate(["開発の流れ（コマンド）", "コンテキスト管理", "タスク管理", "標準のサブエージェント"]):
+        d.shape(X(14), Y(62 + i * 46), 166, 38, "roundRect", fill=GREEN, line=GREEN_LN, adj=10000, font=YU, size=10, text=t,
+                name=f"標準の機能 {t}")
+    d.text(X(14), Y(250), 166, 16, "など", size=9.5, color="595959", font=YU, align="ctr", name="階層の補足")
+
+    # 主役: Capability
+    d.shape(X(190), Y(36), 796, 292, "roundRect", fill="FFFFFF", line=BLUE_LN, lw=2, adj=3000, name="Capability の枠")
+    head(202, 43, 776, "Capability", "　GSD に機能を追加する仕組み。1 つのフォルダと、定義ファイル capability.json で定義する。種類は 3 つ")
 
     # 種類 1: feature
-    d.shape(X(14), Y(36), 726, 258, "roundRect", fill=GREEN, line=GREEN_LN, lw=1.5, adj=3000, name="feature の枠")
-    head(26, 43, 700, "feature（機能）", "　GSD の開発の流れに、処理を追加できる種類。独自処理の追加に使うのは、この種類")
+    d.shape(X(202), Y(70), 600, 246, "roundRect", fill=GREEN, line=GREEN_LN, lw=1.5, adj=3000, name="feature の枠")
+    head(212, 77, 580, "feature（機能）", "　開発の流れに処理を追加できる種類。独自処理の追加に使うのは、この種類")
 
-    d.shape(X(26), Y(72), 340, 210, "roundRect", fill="FFFFFF", line=GREEN_LN, adj=3000, name="steps の枠")
-    head(36, 78, 322, "steps", "　決まったタイミングで、処理を 1 つ実行する")
-    for i, (what, pat) in enumerate([("独自の skill を実行する", "パターン1"), ("自作のサブエージェントを起動する", "パターン3"),
-                                     ("skill 経由で自作のサブエージェントを起動する", "パターン4")]):
-        d.shape(X(36), Y(106 + i * 58), 320, 48, "roundRect", fill=BLUE, line=BLUE_LN, adj=12000, font=YU, align="l", ins=(10, 2, 10, 2),
-                text=[[(what, {"size": 10.5})], [("→ " + pat, {"size": 11, "bold": True, "color": BLUE_LN})]], name=f"使い方 {pat}")
+    def chip(x, y, w, pat, what):
+        d.shape(X(x), Y(y), w, 50, "roundRect", fill=BLUE, line=BLUE_LN, adj=12000, font=YU, align="l", ins=(8, 2, 8, 2),
+                text=[[("【" + pat + "】", {"size": 11, "bold": True})], [(what, {"size": 10})]], name=f"使い方 {pat}")
 
-    d.shape(X(376), Y(72), 214, 210, "roundRect", fill="FFFFFF", line=GREEN_LN, adj=4000, name="contributions の枠")
-    head(386, 78, 196, "contributions", "")
-    d.text(X(386), Y(98), 196, 34, "GSD のサブエージェントへの依頼文に、命令の文を挿入する", size=10, font=YU, name="階層の説明")
-    d.shape(X(386), Y(222), 194, 48, "roundRect", fill=BLUE, line=BLUE_LN, adj=12000, font=YU, align="l", ins=(10, 2, 10, 2),
-            text=[[("独自の命令の文を挿入する", {"size": 10.5})], [("→ パターン2", {"size": 11, "bold": True, "color": BLUE_LN})]], name="使い方 パターン2")
+    d.shape(X(212), Y(104), 270, 200, "roundRect", fill="FFFFFF", line=GREEN_LN, adj=3000, name="steps の枠")
+    head(222, 110, 252, "steps", "　決まったタイミングで処理を実行")
+    chip(222, 134, 250, "パターン1", "独自の skill を実行する")
+    chip(222, 190, 250, "パターン3", "自作のサブエージェントを起動する")
+    chip(222, 246, 250, "パターン4", "skill 経由で自作のサブエージェントを起動")
 
-    d.shape(X(600), Y(72), 128, 210, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name="gates の枠")
-    head(610, 78, 110, "gates", "", color="595959")
-    d.text(X(610), Y(98), 110, 50, "条件を満たさなければ、先へ進ませない", size=10, color="595959", font=YU, name="階層の説明")
-    d.text(X(610), Y(240), 110, 34, "パターン1〜4 では使わない", size=9.5, color="595959", font=YU, name="階層の補足")
+    d.shape(X(490), Y(104), 182, 200, "roundRect", fill="FFFFFF", line=GREEN_LN, adj=4000, name="contributions の枠")
+    head(500, 110, 164, "contributions", "")
+    d.text(X(500), Y(130), 164, 50, "GSD のサブエージェントへの依頼文に、命令の文を挿入", size=10, font=YU, name="階層の説明")
+    chip(500, 246, 162, "パターン2", "独自の命令の文を挿入する")
+
+    d.shape(X(680), Y(104), 112, 200, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name="gates の枠")
+    head(690, 110, 94, "gates", "", color="595959")
+    d.text(X(690), Y(130), 94, 66, "条件を満たさなければ、先へ進ませない", size=10, color="595959", font=YU, name="階層の説明")
+    d.text(X(690), Y(262), 94, 34, "パターン1〜4 では使わない", size=9.5, color="595959", font=YU, name="階層の補足")
 
     # 種類 2・3
-    for i, (name, body) in enumerate([("runtime", "GSD を載せる先の AI ツール（Claude Code・Codex など）ごとの違いを宣言する種類"),
+    for i, (name, body) in enumerate([("runtime", "GSD を載せる先の AI ツール（Claude Code など）ごとの違いを宣言する種類"),
                                       ("reviewer", "計画書のレビューを依頼する、外部の AI を宣言する種類")]):
-        yy = 36 + i * 132
-        d.shape(X(750), Y(yy), 236, 126, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name=f"{name} の枠")
-        head(760, yy + 7, 216, name, "", color="595959")
-        d.text(X(760), Y(yy + 28), 216, 50, body, size=10, color="595959", font=YU, name="階層の説明")
-        d.text(X(760), Y(yy + 98), 216, 18, "独自処理の追加には使わない", size=9.5, color="595959", font=YU, name="階層の補足")
+        yy = 70 + i * 126
+        d.shape(X(810), Y(yy), 166, 120, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name=f"{name} の枠")
+        head(818, yy + 6, 150, name, "", color="595959")
+        d.text(X(818), Y(yy + 26), 150, 66, body, size=9.5, color="595959", font=YU, name="階層の説明")
+        d.text(X(818), Y(yy + 96), 150, 18, "独自処理には使わない", size=9.5, color="595959", font=YU, name="階層の補足")
 
     # 要点（パターンの図と同じオレンジの箱）
-    d.shape(X(1020), Y(0), 554, 306, "rect", fill=("accent2", 20, 80), line=("accent5", 50), lw=1, align="l", anchor="t", ins=(10, 8, 10, 8),
-            size=16, text=["Capabilityは、GSDの機能を部品に分けた単位。GSD本体も、この部品の集まりでできている。",
+    d.shape(X(1020), Y(0), 554, 340, "rect", fill=("accent2", 20, 80), line=("accent5", 50), lw=1, align="l", anchor="t", ins=(10, 8, 10, 8),
+            size=16, text=["GSDは、開発の流れ・コンテキスト管理・タスク管理などの機能を持つ。Capabilityは、そこに機能を追加するための公式の仕組み。",
                            "自作のCapabilityを追加すると、GSD本体を書き換えずに、独自処理を追加できる。",
                            "独自処理の追加に使うのは、featureのstepsとcontributions。パターン1〜4は、その使い方の違い。"],
             name="吹き出し 要点")
