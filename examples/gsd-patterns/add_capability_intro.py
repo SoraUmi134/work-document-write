@@ -98,9 +98,11 @@ def build(x0, y0):
     head(14, 8, 1030, "GSD", "　AI に開発を進めさせるフレームワーク。標準の機能と、機能を追加する仕組み（Capability）を持つ")
 
     # 1 段目: 標準の機能（脇役。名前だけ）
-    for i, t in enumerate(["開発の流れ（コマンド）", "コンテキスト管理", "タスク管理", "標準のサブエージェント　など"]):
-        d.shape(X(14 + i * 259), Y(36), 255, 36, "roundRect", fill=GREEN, line=GREEN_LN, adj=10000, font=YU, size=10.5, text=t,
+    for i, t in enumerate(["開発の流れ（コマンド）", "コンテキスト管理", "タスク管理", "標準のサブエージェント"]):
+        d.shape(X(14 + i * 248), Y(36), 244, 36, "roundRect", fill=GREEN, line=GREEN_LN, adj=10000, font=YU, size=10.5, text=t,
                 name=f"標準の機能 {t}")
+
+    d.text(X(1006), Y(45), 40, 18, "など", size=10.5, font=YU, name="標準の機能 など")
 
     # 2 段目: Capability（主役）
     d.shape(X(14), Y(82), 1032, 218, "roundRect", fill="FFFFFF", line=BLUE_LN, lw=2, adj=3000, name="Capability の枠")
@@ -127,16 +129,16 @@ def build(x0, y0):
 
     d.shape(X(610), Y(150), 106, 126, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name="gates の枠")
     head(618, 156, 92, "gates", "", color="595959")
-    d.text(X(618), Y(184), 92, 84, ["条件を満たすまで止める", "（パターン1〜4 では使わない）"], size=9.5, color="595959", font=YU,
+    d.text(X(618), Y(184), 92, 84, ["条件を満たすまで", "止める", "（パターン1〜4", "では使わない）"], size=9.5, color="595959", font=YU,
            name="階層の説明")
 
     # 種類 2・3（feature と同じ階層なので、横に並べる）
-    for i, (name, body) in enumerate([("runtime", "GSD を載せる先の AI ツール（Claude Code など）ごとの違いを宣言する種類"),
-                                      ("reviewer", "計画書のレビューを依頼する、外部の AI を宣言する種類")]):
+    for i, (name, body) in enumerate([("runtime", ["GSD を載せる先の AI ツール", "（Claude Code など）ごとの", "違いを宣言する種類"]),
+                                      ("reviewer", ["計画書のレビューを依頼する、", "外部の AI を宣言する種類"])]):
         xx = 734 + i * 152
         d.shape(X(xx), Y(116), 146, 172, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name=f"{name} の枠")
         head(xx + 8, 123, 130, name, "", color="595959")
-        d.text(X(xx + 8), Y(150), 130, 130, [body, "（独自処理には使わない）"], size=9.5, color="595959", font=YU, name="階層の説明")
+        d.text(X(xx + 8), Y(150), 130, 130, body + ["（独自処理には使わない）"], size=9.5, color="595959", font=YU, name="階層の説明")
 
     # 要点（パターンの図と同じオレンジの箱）
     d.shape(X(1080), Y(0), 494, H, "rect", fill=("accent2", 20, 80), line=("accent5", 50), lw=1, align="l", anchor="t", ins=(10, 8, 10, 8),
