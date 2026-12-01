@@ -18,7 +18,7 @@ SHEET_RELS = "xl/worksheets/_rels/sheet1.xml.rels"
 DRAWING = "xl/drawings/drawing1.xml"
 SST = "xl/sharedStrings.xml"
 AT = 59          # この行（1 始まり）の前に挿入する
-N = 25           # 挿入する行の数
+N = 24           # 挿入する行の数
 FIG_ROW = 64     # 図を置く行（1 始まり。挿入した後の番号）
 DOC_URL = "https://github.com/open-gsd/gsd-core/blob/v1.23.0/docs/reference/capability-manifest.md"
 
@@ -92,55 +92,54 @@ def build(x0, y0):
     def head(x, y, w, title, body, color="222222"):
         d.text(X(x), Y(y), w, 18, [[(title, {"bold": True, "size": 12}), (body, {"size": 10})]], color=color, font=YU, name="階層の題")
 
+    H = 312
     # 一番外: GSD
-    d.shape(X(0), Y(0), 1060, 340, "roundRect", fill="FFFFFF", line="1F2937", lw=1.5, adj=3000, name="GSD の枠")
-    head(14, 8, 400, "GSD", "　AI に開発を進めさせるフレームワーク")
-    # 脇役: GSD が標準で持っている機能（名前だけ）
-    d.text(X(14), Y(40), 166, 16, "標準で持っている機能", size=9.5, color="595959", font=YU, name="階層の補足")
-    for i, t in enumerate(["開発の流れ（コマンド）", "コンテキスト管理", "タスク管理", "標準のサブエージェント"]):
-        d.shape(X(14), Y(62 + i * 46), 166, 38, "roundRect", fill=GREEN, line=GREEN_LN, adj=10000, font=YU, size=10, text=t,
-                name=f"標準の機能 {t}")
-    d.text(X(14), Y(250), 166, 16, "など", size=9.5, color="595959", font=YU, align="ctr", name="階層の補足")
+    d.shape(X(0), Y(0), 1060, H, "roundRect", fill="FFFFFF", line="1F2937", lw=1.5, adj=3000, name="GSD の枠")
+    head(14, 8, 1030, "GSD", "　AI に開発を進めさせるフレームワーク。標準の機能と、機能を追加する仕組み（Capability）を持つ")
 
-    # 主役: Capability
-    d.shape(X(190), Y(36), 856, 292, "roundRect", fill="FFFFFF", line=BLUE_LN, lw=2, adj=3000, name="Capability の枠")
-    head(202, 43, 836, "Capability", "　GSD に機能を追加する仕組み。1 つのフォルダと、定義ファイル capability.json で定義する。種類は 3 つ")
+    # 1 段目: 標準の機能（脇役。名前だけ）
+    for i, t in enumerate(["開発の流れ（コマンド）", "コンテキスト管理", "タスク管理", "標準のサブエージェント　など"]):
+        d.shape(X(14 + i * 259), Y(36), 255, 36, "roundRect", fill=GREEN, line=GREEN_LN, adj=10000, font=YU, size=10.5, text=t,
+                name=f"標準の機能 {t}")
+
+    # 2 段目: Capability（主役）
+    d.shape(X(14), Y(82), 1032, 218, "roundRect", fill="FFFFFF", line=BLUE_LN, lw=2, adj=3000, name="Capability の枠")
+    head(26, 89, 1008, "Capability", "　GSD に機能を追加する仕組み。1 つのフォルダと、定義ファイル capability.json で定義する。種類は 3 つ")
+
+    def kind_text(x, y, w, lines):
+        d.text(X(x), Y(y), w, 18 * len(lines), lines, size=10.5, font=YU, name="階層の説明")
+
+    def pat(n, what):
+        return [("【パターン" + str(n) + "】", {"bold": True, "color": BLUE_LN}), (what, {})]
 
     # 種類 1: feature
-    d.shape(X(202), Y(70), 560, 246, "roundRect", fill=GREEN, line=GREEN_LN, lw=1.5, adj=3000, name="feature の枠")
-    head(212, 77, 540, "feature（機能）", "　開発の流れに処理を追加できる種類。独自処理に使うのはこれ")
+    d.shape(X(26), Y(116), 700, 172, "roundRect", fill=GREEN, line=GREEN_LN, lw=1.5, adj=3000, name="feature の枠")
+    head(36, 123, 680, "feature（機能）", "　開発の流れに処理を追加できる種類。独自処理の追加に使うのは、この種類")
 
-    def chip(x, y, w, pat, what):
-        d.shape(X(x), Y(y), w, 50, "roundRect", fill=BLUE, line=BLUE_LN, adj=12000, font=YU, align="l", ins=(8, 2, 8, 2),
-                text=[[("【" + pat + "】", {"size": 11, "bold": True})], [(what, {"size": 10})]], name=f"使い方 {pat}")
+    d.shape(X(36), Y(150), 322, 126, "roundRect", fill="FFFFFF", line=GREEN_LN, adj=4000, name="steps の枠")
+    head(46, 156, 304, "steps", "　決まったタイミングで処理を実行する")
+    kind_text(46, 184, 304, [pat(1, "独自の skill を実行"), pat(3, "自作のサブエージェントを起動"),
+                             pat(4, "skill 経由で自作のサブエージェントを起動")])
 
-    d.shape(X(212), Y(104), 256, 200, "roundRect", fill="FFFFFF", line=GREEN_LN, adj=3000, name="steps の枠")
-    head(222, 110, 240, "steps", "　決まったタイミングで処理を実行")
-    chip(222, 134, 236, "パターン1", "独自の skill を実行する")
-    chip(222, 190, 236, "パターン3", "自作のサブエージェントを起動する")
-    chip(222, 246, 236, "パターン4", "skill 経由で自作のサブエージェントを起動")
+    d.shape(X(366), Y(150), 236, 126, "roundRect", fill="FFFFFF", line=GREEN_LN, adj=4000, name="contributions の枠")
+    head(376, 156, 218, "contributions", "　依頼文に命令を挿入する")
+    kind_text(376, 184, 218, [pat(2, "GSD のサブエージェントへの"), [("依頼文に、独自の命令の文を挿入", {})]])
 
-    d.shape(X(476), Y(104), 176, 200, "roundRect", fill="FFFFFF", line=GREEN_LN, adj=4000, name="contributions の枠")
-    head(486, 110, 158, "contributions", "")
-    d.text(X(486), Y(130), 158, 50, "GSD のサブエージェントへの依頼文に、命令の文を挿入", size=10, font=YU, name="階層の説明")
-    chip(486, 246, 156, "パターン2", "独自の命令の文を挿入する")
-
-    d.shape(X(660), Y(104), 92, 200, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name="gates の枠")
-    head(668, 110, 78, "gates", "", color="595959")
-    d.text(X(668), Y(130), 78, 84, "条件を満たさなければ、先へ進ませない", size=10, color="595959", font=YU, name="階層の説明")
-    d.text(X(668), Y(246), 78, 50, "パターン1〜4 では使わない", size=9.5, color="595959", font=YU, name="階層の補足")
+    d.shape(X(610), Y(150), 106, 126, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name="gates の枠")
+    head(618, 156, 92, "gates", "", color="595959")
+    d.text(X(618), Y(184), 92, 84, ["条件を満たすまで止める", "（パターン1〜4 では使わない）"], size=9.5, color="595959", font=YU,
+           name="階層の説明")
 
     # 種類 2・3（feature と同じ階層なので、横に並べる）
     for i, (name, body) in enumerate([("runtime", "GSD を載せる先の AI ツール（Claude Code など）ごとの違いを宣言する種類"),
                                       ("reviewer", "計画書のレビューを依頼する、外部の AI を宣言する種類")]):
-        xx = 770 + i * 137
-        d.shape(X(xx), Y(70), 129, 246, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name=f"{name} の枠")
-        head(xx + 8, 77, 113, name, "", color="595959")
-        d.text(X(xx + 8), Y(104), 113, 100, body, size=9.5, color="595959", font=YU, name="階層の説明")
-        d.text(X(xx + 8), Y(262), 113, 34, "独自処理には使わない", size=9.5, color="595959", font=YU, name="階層の補足")
+        xx = 734 + i * 152
+        d.shape(X(xx), Y(116), 146, 172, "roundRect", fill=GRAY, line=GRAY_LN, dash="dash", adj=6000, name=f"{name} の枠")
+        head(xx + 8, 123, 130, name, "", color="595959")
+        d.text(X(xx + 8), Y(150), 130, 130, [body, "（独自処理には使わない）"], size=9.5, color="595959", font=YU, name="階層の説明")
 
     # 要点（パターンの図と同じオレンジの箱）
-    d.shape(X(1080), Y(0), 494, 340, "rect", fill=("accent2", 20, 80), line=("accent5", 50), lw=1, align="l", anchor="t", ins=(10, 8, 10, 8),
+    d.shape(X(1080), Y(0), 494, H, "rect", fill=("accent2", 20, 80), line=("accent5", 50), lw=1, align="l", anchor="t", ins=(10, 8, 10, 8),
             size=16, text=["GSDは、開発の流れ・コンテキスト管理・タスク管理などの機能を持つ。Capabilityは、そこに機能を追加するための公式の仕組み。",
                            "自作のCapabilityを追加すると、GSD本体を書き換えずに、独自処理を追加できる。",
                            "独自処理の追加に使うのは、featureのstepsとcontributions。パターン1〜4は、その使い方の違い。"],
